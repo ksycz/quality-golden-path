@@ -1,0 +1,60 @@
+# Claude Code hooks
+
+Learning note for the agent command guard. What it is, why it is here, and what would change in the cloud.
+
+## What a hook is
+
+A coding agent doesn't type into a terminal. It asks Claude Code to run a **tool**, for shell commands the `Bash` tool. A **hook** is a program of ours that Claude Code runs automatically at a fixed moment around a tool. Claude Code runs it, not the agent, so the agent can't skip it.
+
+This repo uses one moment, **`PreToolUse`**: before a tool runs.
+
+1. The agent wants to run, say, `git reset --hard`.
+2. Claude Code starts the hook and sends the tool call as JSON on standard input: `{"tool_input":{"command":"git reset --hard"}}`.
+3. The hook answers with its exit code:
+   - `0`: the command runs.
+   - `2`: the command is **blocked**; what the hook wrote to stderr is shown to the agent, so it learns why and what to do instead.
+   - Anything else means the hook itself failed. That is reported, but it does **not** block.
+
+## Why this one is here
+
+The agent can type a destructive command by mistake: `git reset --hard`, `git push --force`, `rm -rf src`, `docker compose down -v`. Asking it to "be careful" is a wish. The guard in [`.claude/hooks/command-guard.ts`](../../.claude/hooks/command-guard.ts) is a rule it can't skip. [`.claude/settings.json`](../../.claude/settings.json) switches it on for `Bash`.
+
+It lives **in the repo**, not in personal settings, because it is a team rule: reviewed in pull requests, tested, and the same for everyone who clones the repo.
+
+It only guards the agent. Commands a person types in their own terminal are never blocked.
+
+## How it is tested
+
+A guard can be wrong in two ways:
+
+- **Too loose:** a destructive command gets through.
+- **Too strict:** a safe command is blocked. People then switch the guard off, and it protects nothing.
+
+So [`tests/command-guard.test.ts`](../../tests/command-guard.test.ts) tests both sides of every rule, the same way money rules get boundary tests: each blocked command (`git checkout -- file`) has a safe look-alike that must stay allowed (`git checkout -b branch`). It also runs the hook the way Claude Code does, with JSON in and the exit code out, and feeds it broken input to show it never breaks a session.
+
+To try it by hand:
+
+```bash
+echo '{"tool_input":{"command":"git reset --hard"}}' | node .claude/hooks/command-guard.ts; echo "exit code: $?"
+```
+
+## What we tried and learned
+
+- The first live check blocked a whole command line that created a folder **and** ran `git stash clear`: one dangerous part blocks the whole line, so not even the safe part ran.
+- The guard blocks `git stash clear` even in an empty scratch repo. That is on purpose: it reads text and can't reliably tell a scratch repo from a real one, and "allow it if the folder looks temporary" is the kind of loophole that one day lets a real deletion through.
+- The known false positive showed up for real: while the agent was writing new test rows, the guard blocked its shell command because the text contained a download piped into a shell. The agent wrote the file with its file editor instead, which runs nothing. The guard stayed as it is.
+- A guard stops **honest mistakes**. A determined agent could hide a command inside a script. CI gates and pull request review stay the real safety net.
+- In the owner's words: "I learnt how to set hooks and that they are good for guarding."
+
+## In the cloud
+
+The principle is the same, dangerous actions need a human, but the guard sits elsewhere:
+
+- **Branch protection** on GitHub: nobody can push straight to `main` or force-push it. The rule lives on the server, not on one laptop.
+- **Least-privilege permissions (IAM):** the deploy robot gets only the rights it needs, so it can't delete a database even if it tries.
+- **Terraform `prevent_destroy`:** marks a resource, such as the production database, so `terraform destroy` refuses to delete it.
+- **Protected environments:** a release to production waits for a named approver.
+
+## Next
+
+A second step guards more than shell commands: reading secrets (block), editing QA Guild files and the guard itself (ask the human), and publishing (ask the human). It adds hooks on the `Read`, `Edit` and `Write` tools, and the third answer a hook can give, **ask**.
