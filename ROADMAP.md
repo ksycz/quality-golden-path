@@ -58,6 +58,8 @@ Ideas worth doing once the above is in place. Each needs more than this repo has
 - **Canary release.** Send a small share of real traffic to a new version and roll back on errors. Needs a real deployment.
 - **Accessibility checks.** Run @axe-core/playwright on the transfer page in Stage 4, so a missing label or poor contrast fails the PR.
 - **More browsers.** Add Firefox and WebKit to the e2e projects once customers use them enough to justify the extra CI time.
+- **Count reviewable lines.** The PR size check already skips lock files and reports. Table-style test data and docs could count for less than logic, so a PR isn't split along a bad seam, such as code apart from its tests, just to get under 400.
+- **Test the PR size limit on real data.** Once the dashboard has real PRs, chart size against time to first review and to merge. If the curve bends well before or after 400, move the limit in `quality.yml`.
 
 ## Not planned
 
