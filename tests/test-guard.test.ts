@@ -101,6 +101,50 @@ describe('test guard: a test commented out is removed', () => {
   });
 });
 
+// Every way Vitest (test API: skip, only, todo, fails, skipIf, runIf, options, context.skip) and
+// Playwright (test.skip, only, fixme, fail, test.describe.*) can stop a test from running or passing.
+describe('test guard: every skip, focus and expected-failure form counts', () => {
+  const REJECTS = "it('rejects one cent over', () => {";
+  it.each`
+    form                                 | line
+    ${'it.fails'}                        | ${"it.fails('rejects one cent over', () => {"}
+    ${'it.skipIf'}                       | ${"it.skipIf(true)('rejects one cent over', () => {"}
+    ${'it.runIf'}                        | ${"it.runIf(false)('rejects one cent over', () => {"}
+    ${'it.concurrent.skip'}              | ${"it.concurrent.skip('rejects one cent over', () => {"}
+    ${'describe.skipIf'}                 | ${"describe.skipIf(true)('limits', () => {}); it('rejects one cent over', () => {"}
+    ${'the skip option'}                 | ${"it('rejects one cent over', { skip: true }, () => {"}
+    ${'context.skip()'}                  | ${"it('rejects one cent over', (context) => { context.skip();"}
+    ${'a skip after other code'}         | ${"const x = 1; it.skip('rejects one cent over', () => {"}
+  `('fails on $form', ({ line }) => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'tests/limit.test.ts': MAIN['tests/limit.test.ts'].replace(REJECTS, line) });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('skipped or focused 0 → 1');
+  });
+
+  it.each`
+    form
+    ${'test.describe.skip'}
+    ${'test.describe.fixme'}
+    ${'test.describe.only'}
+  `('fails on Playwright $form', ({ form }) => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'e2e/day.e2e.ts': `${form}('a day', () => {\n${MAIN['e2e/day.e2e.ts']}});\n` });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('skipped or focused 0 → 1');
+  });
+
+  it('fails on Playwright test.fail, a test expected to fail', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'e2e/day.e2e.ts': MAIN['e2e/day.e2e.ts'].replace("test('a customer", "test.fail('a customer") });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('skipped or focused 0 → 1');
+  });
+});
+
 describe('test guard: weakened with a named approval', () => {
   it('passes with a warning that quotes the approval', () => {
     repo = scratchRepo(MAIN);

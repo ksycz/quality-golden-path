@@ -15,14 +15,21 @@ import { WARN_CODE, c, fail, git, pass } from './lib.mjs';
 const DIRS = ['tests', 'e2e', 'smoke'];
 const LINE = 'Test removed: <what and why>, approved by <name>';
 
-// it(…), test(…), it.each(…)(…) and it.each`…`: each is one test case in the source.
-const TEST = /\b(?:it|test)(?:\.(?:each|concurrent))?\s*[(`]/g;
 // expect(…) and Playwright's expect.soft(…).
 const ASSERTION = /\bexpect(?:\.soft)?\s*\(/g;
-// it.skip, it.only, it.todo, test.fixme, describe.skip… and the older xit / xdescribe / fit forms.
-// Only at the start of a line, where a real skip is: the same words inside a string (as in this
-// check's own tests) aren't a skipped test.
-const SKIPPED = /^\s*(?:(?:it|test|describe)\.(?:skip|only|todo|fixme)\b|(?:xit|xtest|xdescribe|fit|fdescribe)\s*\()/gm;
+// A call to the test API: describe, it, test, the older x/f forms, then a chain like .concurrent.skip.
+const CALL = /(?<![\w$.])(?:describe|it|test|xit|xtest|xdescribe|fit|fdescribe)\b/g;
+// Chain members that stop a test or suite running, focus it (so the rest don't run), or expect it to fail.
+// Vitest: skip, only, todo, fails, skipIf, runIf. Playwright: skip, only, fixme, fail.
+const SKIP = new Set(['skip', 'only', 'todo', 'fails', 'skipIf', 'runIf', 'fixme', 'fail']);
+// Chain members that take their own argument before the test's: it.each([…])('…', fn), it.skipIf(x)('…', fn).
+const TAKES_ARG = new Set(['each', 'for', 'skipIf', 'runIf']);
+// Chain members a test declaration may have. Anything else (test.step, test.use, test.beforeEach) isn't a test.
+const TEST_CHAIN = new Set([...SKIP, ...TAKES_ARG, 'concurrent', 'sequential']);
+// The same switches as options, it('…', { skip: true }, fn), and a skip from inside the test, context.skip().
+const SKIP_OPTION = /\b(?:skip|only|todo|fails)\s*:\s*(?!false\b)/;
+const SKIP_INSIDE = /(?<![\w$.])(?!(?:it|test|describe|step)\b)[\w$]+\.skip\s*\(/g;
+const X_OR_F = /^[xf]/;
 
 // The source with comments blanked out, and the text inside strings, templates and regex literals too,
 // so only code is left. Same length and line breaks as the source, so a position in one is a position
@@ -80,12 +87,82 @@ function codeOnly(src) {
   return out.join('');
 }
 
-const count = (text, re) => codeOnly(text).match(re)?.length ?? 0;
-const tally = (texts) => ({
-  tests: texts.reduce((sum, t) => sum + count(t, TEST), 0),
-  assertions: texts.reduce((sum, t) => sum + count(t, ASSERTION), 0),
-  skipped: texts.reduce((sum, t) => sum + count(t, SKIPPED), 0),
-});
+// Index just past the bracket group that opens at `at` ("(", "[", "{" or a template), in code-only text.
+function closing(code, at) {
+  if (code[at] === '`') return code.indexOf('`', at + 1) + 1;
+  let depth = 0;
+  for (let k = at; k < code.length; k++) {
+    if ('([{'.includes(code[k])) depth++;
+    else if (')]}'.includes(code[k]) && --depth === 0) return k + 1;
+  }
+  return code.length;
+}
+
+// The top-level arguments of the call whose "(" is at `at`: [start, end] of each.
+function args(code, at) {
+  const end = closing(code, at) - 1;
+  const found = [];
+  let start = at + 1;
+  for (let k = start; k <= end; k++) {
+    if ('([{`'.includes(code[k])) k = closing(code, k) - 1;
+    else if (code[k] === ',' || k === end) {
+      if (code.slice(start, k).trim()) found.push([start, k]);
+      start = k + 1;
+    }
+  }
+  return found;
+}
+
+// Every describe/it/test call in one file: its chain, where its "(" is, and its arguments.
+function calls(code) {
+  const found = [];
+  for (const match of code.matchAll(CALL)) {
+    const chain = [match[0]];
+    let at = match.index + match[0].length;
+    let pending = false; // a member that takes its own argument first, like .each or .skipIf
+    for (;;) {
+      while (/\s/.test(code[at])) at++;
+      const member = code[at] === '.' && /^\.\s*([\w$]+)/.exec(code.slice(at));
+      if (member) {
+        chain.push(member[1]);
+        pending = TAKES_ARG.has(member[1]);
+        at += member[0].length;
+      } else if (pending && (code[at] === '(' || code[at] === '`')) {
+        at = closing(code, at);
+        pending = false;
+      } else break;
+    }
+    if (code[at] === '(') found.push({ chain, open: at, args: args(code, at) });
+  }
+  return found;
+}
+
+// What one test file declares: its test cases, expect() calls, and calls that skip, focus or
+// expect a failure.
+function collect(src) {
+  const code = codeOnly(src);
+  let tests = 0;
+  let skipped = 0;
+  for (const { chain, args: list } of calls(code)) {
+    const members = chain.slice(1);
+    const skips = X_OR_F.test(chain[0]) || members.some((m) => SKIP.has(m));
+    const options = list.slice(1).some(([from, to]) => code[from + code.slice(from).search(/\S/)] === '{' && SKIP_OPTION.test(code.slice(from, to)));
+    if (skips || options) skipped++;
+    const quoted = list[0] && /^\s*['"`]/.test(code.slice(...list[0]));
+    // test.skip() or test.skip(condition) inside a Playwright test is a skip, not a test of its own.
+    const isTest = /^(?:it|test|xit|xtest|fit)$/.test(chain[0]) && members.every((m) => TEST_CHAIN.has(m)) && (quoted || !skips);
+    if (isTest) tests++;
+  }
+  skipped += code.match(SKIP_INSIDE)?.length ?? 0;
+  return { tests, assertions: code.match(ASSERTION)?.length ?? 0, skipped };
+}
+
+const tally = (texts) =>
+  texts.map(collect).reduce((sum, one) => ({
+    tests: sum.tests + one.tests,
+    assertions: sum.assertions + one.assertions,
+    skipped: sum.skipped + one.skipped,
+  }), { tests: 0, assertions: 0, skipped: 0 });
 
 // The base: test files where this branch left the base branch, so other people's merges don't count.
 const base = process.env.BASE_REF ?? 'origin/main';
