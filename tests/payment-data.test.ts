@@ -19,6 +19,8 @@ describe('Payment data rules: card numbers are found', () => {
     ['at the shortest card length, 13 digits', cardOfLength(13)],
     ['at the longest card length, 19 digits', cardOfLength(19)],
     ['with a Luhn digit that doubles to more than 9', withCheckDigit('4' + '9'.repeat(14))],
+    ['stuck to a label', `pan_${CARD}`],
+    ['stuck to letters', `card${CARD}x`],
   ])('finds a Luhn-valid card number written %s', (_, value) => {
     expect(findPaymentData(`const card = '${value}';`)).toEqual([{ line: 1, kind: 'card-like number' }]);
   });
@@ -36,6 +38,8 @@ describe('Payment data rules: numbers that are not card numbers are left alone',
     ['fails Luhn', breakCheckDigit(CARD)],
     ['is one digit too short, 12 digits', cardOfLength(12)],
     ['is one digit too long, 20 digits', cardOfLength(20)],
+    ['holds a card number inside a longer number', `${CARD}1234`],
+    ['ends with a card number inside a longer number', `12345${CARD}`],
     ['is all zeros', '0'.repeat(16)],
     ['is an amount in cents', '499999'],
   ])('ignores a number that %s', (_, value) => {
@@ -63,6 +67,13 @@ describe('Payment data rules: IBANs with valid check digits are found', () => {
 
   it.each(LENGTHS)('finds an IBAN from %s at its registry length, %i characters', (country, length) => {
     expect(iban(ibanOf(country, '1'.repeat(length - 4)))).toHaveLength(1);
+  });
+
+  it('reports an IBAN once, not also its digits as a card, and still finds a card next to it', () => {
+    expect(findPaymentData(`${grouped(IBAN)} ${CARD}`)).toEqual([
+      { line: 1, kind: 'card-like number' },
+      { line: 1, kind: 'IBAN-like string' },
+    ]);
   });
 
   it('finds every IBAN on a line', () => {

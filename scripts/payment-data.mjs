@@ -2,8 +2,9 @@
 // Shared, so every check that looks for payment data finds the same things:
 // `npm run check:data` (scripts/data-scan.mjs) today, and the agent guard's write rule next.
 
-// The Luhn checksum that every real card number passes. Random digit strings usually fail it,
-// so checking it avoids flagging ordinary long numbers.
+// The Luhn checksum. Almost every card number in use passes it, though a few card schemes don't use it,
+// so a card that fails Luhn is missed. Random digit strings usually fail it, so checking it avoids
+// flagging ordinary long numbers.
 const luhn = (digits) => {
   let sum = 0;
   for (let i = 0; i < digits.length; i++) {
@@ -38,17 +39,26 @@ const isIban = (iban) => {
 export function findPaymentData(text) {
   const findings = [];
   text.split('\n').forEach((line, i) => {
-    // 13 to 19 digits, optionally separated by spaces or dashes: the shape of a card number.
-    for (const m of line.matchAll(/\b(?:\d[ -]?){13,19}\b/g)) {
-      const digits = m[0].replace(/\D/g, '');
-      if (digits.length >= 13 && luhn(digits) && !/^0+$/.test(digits)) findings.push({ line: i + 1, kind: 'card-like number' });
-    }
     // Two letters and two check digits, then letters or digits, written in one piece or in groups of four,
     // in upper or lower case. Where the IBAN ends is found by trying each group: the text after it may be a word.
+    // Each IBAN found is blanked out of the line, so its digits aren't read again as a card number.
+    let ibans = 0;
+    let rest = line;
     for (const m of line.matchAll(/(?<![A-Z0-9])[A-Z]{2}\d{2}[A-Z0-9]*(?: [A-Z0-9]{1,4}(?![A-Z0-9]))*/gi)) {
       const groups = m[0].toUpperCase().split(' ');
-      if (groups.some((_, n) => isIban(groups.slice(0, n + 1).join('')))) findings.push({ line: i + 1, kind: 'IBAN-like string' });
+      const last = groups.findIndex((_, n) => isIban(groups.slice(0, n + 1).join('')));
+      if (last === -1) continue;
+      ibans++;
+      const length = groups.slice(0, last + 1).join(' ').length;
+      rest = rest.slice(0, m.index) + '_'.repeat(length) + rest.slice(m.index + length);
     }
+    // 13 to 19 digits, optionally separated by spaces or dashes: the shape of a card number.
+    // No digit right before or after, so a card stuck to letters (pan_4…) is found, but digits inside a longer number aren't.
+    for (const m of rest.matchAll(/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g)) {
+      const digits = m[0].replace(/\D/g, '');
+      if (luhn(digits) && !/^0+$/.test(digits)) findings.push({ line: i + 1, kind: 'card-like number' });
+    }
+    for (let n = 0; n < ibans; n++) findings.push({ line: i + 1, kind: 'IBAN-like string' });
   });
   return findings;
 }
