@@ -89,10 +89,14 @@ function codeOnly(src) {
 
 // Index just past the bracket group that opens at `at` ("(", "[", "{" or a template), in code-only text.
 function closing(code, at) {
-  if (code[at] === '`') return code.indexOf('`', at + 1) + 1;
+  const template = code[at] === '`';
   let depth = 0;
-  for (let k = at; k < code.length; k++) {
-    if ('([{'.includes(code[k])) depth++;
+  for (let k = at + (template ? 1 : 0); k < code.length; k++) {
+    if (template && code[k] === '`') return k + 1;
+    if (template && code[k] === '$' && code[k + 1] === '{') k = closing(code, k + 1) - 1;
+    else if (!template && code[k] === '`') k = closing(code, k) - 1;
+    else if (template) continue;
+    else if ('([{'.includes(code[k])) depth++;
     else if (')]}'.includes(code[k]) && --depth === 0) return k + 1;
   }
   return code.length;
@@ -137,13 +141,23 @@ function calls(code) {
   return found;
 }
 
-// What one test file declares: its test cases, expect() calls, and calls that skip, focus or
-// expect a failure.
+// A call's title: the text of a plain string, otherwise its source as written (a template, a variable).
+function title(src, [from, to]) {
+  const text = src.slice(from, to).trim();
+  return /^(['"`])[^]*\1$/.test(text) && !/\$\{/.test(text) ? text.slice(1, -1) : text;
+}
+
+// What one test file declares: the full title of each test case ("suite > test"), the expect() calls,
+// and the calls that skip, focus or expect a failure.
 function collect(src) {
   const code = codeOnly(src);
-  let tests = 0;
+  const found = calls(code);
+  const suites = found
+    .filter(({ chain }) => (/describe$/.test(chain[0]) || chain.includes('describe')) && !chain.includes('configure'))
+    .map(({ open, args: list }) => ({ open, end: closing(code, open), title: list[0] ? title(src, list[0]) : '' }));
+  const tests = [];
   let skipped = 0;
-  for (const { chain, args: list } of calls(code)) {
+  for (const { chain, open, args: list } of found) {
     const members = chain.slice(1);
     const skips = X_OR_F.test(chain[0]) || members.some((m) => SKIP.has(m));
     const options = list.slice(1).some(([from, to]) => code[from + code.slice(from).search(/\S/)] === '{' && SKIP_OPTION.test(code.slice(from, to)));
@@ -151,36 +165,55 @@ function collect(src) {
     const quoted = list[0] && /^\s*['"`]/.test(code.slice(...list[0]));
     // test.skip() or test.skip(condition) inside a Playwright test is a skip, not a test of its own.
     const isTest = /^(?:it|test|xit|xtest|fit)$/.test(chain[0]) && members.every((m) => TEST_CHAIN.has(m)) && (quoted || !skips);
-    if (isTest) tests++;
+    if (!isTest) continue;
+    const path = suites.filter((suite) => suite.open < open && open < suite.end && suite.title).map((suite) => suite.title);
+    tests.push([...path, list[0] ? title(src, list[0]) : ''].join(' > '));
   }
   skipped += code.match(SKIP_INSIDE)?.length ?? 0;
   return { tests, assertions: code.match(ASSERTION)?.length ?? 0, skipped };
 }
 
-const tally = (texts) =>
-  texts.map(collect).reduce((sum, one) => ({
-    tests: sum.tests + one.tests,
-    assertions: sum.assertions + one.assertions,
-    skipped: sum.skipped + one.skipped,
-  }), { tests: 0, assertions: 0, skipped: 0 });
+// All test files together: each test as "file > suite > test", and the totals.
+function tally(files, read) {
+  const all = { names: [], tests: 0, assertions: 0, skipped: 0 };
+  for (const file of files) {
+    const one = collect(read(file));
+    all.names.push(...one.tests.map((name) => ({ file, name })));
+    all.tests += one.tests.length;
+    all.assertions += one.assertions;
+    all.skipped += one.skipped;
+  }
+  return all;
+}
 
 // The base: test files where this branch left the base branch, so other people's merges don't count.
 const base = process.env.BASE_REF ?? 'origin/main';
 const mergeBase = git('merge-base', base, 'HEAD');
 const baseFiles = git('ls-tree', '-r', '--name-only', mergeBase, '--', ...DIRS).split('\n').filter(Boolean);
-const before = tally(baseFiles.map((file) => git('show', `${mergeBase}:${file}`)));
+const before = tally(baseFiles, (file) => git('show', `${mergeBase}:${file}`));
 
 // Now: the files on disk, so locally uncommitted and new files count too.
 const nowFiles = git('ls-files', '--cached', '--others', '--exclude-standard', '--', ...DIRS)
   .split('\n')
   .filter((file) => file && existsSync(file));
-const now = tally(nowFiles.map((file) => readFileSync(file, 'utf8')));
+const now = tally(nowFiles, (file) => readFileSync(file, 'utf8'));
+
+// Tests on the base that are gone now, by full title. A test that moved to another file keeps its title,
+// so it isn't gone; a renamed one is gone, and the new name is a new test.
+const left = new Map();
+for (const { name } of now.names) left.set(name, (left.get(name) ?? 0) + 1);
+const gone = before.names.filter(({ name }) => {
+  const n = left.get(name) ?? 0;
+  left.set(name, n - 1);
+  return n <= 0;
+});
 
 const summary = `${now.tests} test cases written, ${now.assertions} expect() calls, ${now.skipped} skipped or focused`;
 const dropped = [
   now.tests < before.tests && `test cases ${before.tests} → ${now.tests}`,
   now.assertions < before.assertions && `expect() calls ${before.assertions} → ${now.assertions}`,
   now.skipped > before.skipped && `skipped or focused ${before.skipped} → ${now.skipped}`,
+  gone.length > 0 && `${gone.length} test${gone.length === 1 ? '' : 's'} gone`,
 ].filter(Boolean);
 
 if (dropped.length === 0) {
@@ -188,17 +221,20 @@ if (dropped.length === 0) {
   process.exit(0);
 }
 
-const what = `compared with ${base}: ${dropped.join(', ')}`;
+const list = gone.map(({ file, name }) => `\n    - ${file} > ${name}`).join('');
+const names = gone.length ? `\n  Gone, by file and full title. A renamed test counts as removed plus added:${list}` : '';
+const what = `compared with ${base}: ${dropped.join(', ')}.${names}`;
+const who = 'A code owner approves it in a GitHub review; the line in the description records who and why';
 // The PR description, in CI only. Locally there is no description yet.
 const body = process.env.PR_BODY;
 const approval = body?.match(/^\s*Test removed:\s*(\S.*\bapproved by\s+\S.*)$/im)?.[1];
 
 if (approval) {
-  console.log(`${c.amber('!')} Tests weakened ${what}. Approved in the description: "${approval}"`);
+  console.log(`${c.amber('!')} Tests weakened ${what}\n  Approved in the description: "${approval}". ${who}.`);
   process.exit(WARN_CODE);
 }
 if (body !== undefined) {
-  fail(`Tests weakened ${what}.\n  Fix the code instead, or have a person approve it and add a line to the PR description:\n  ${LINE}`);
+  fail(`Tests weakened ${what}\n  Fix the code instead, or ask a person to approve it. ${who}:\n  ${LINE}`);
 }
-console.log(`${c.amber('!')} Tests weakened ${what}.\n  CI will fail unless the PR description has a line "${LINE}".`);
+console.log(`${c.amber('!')} Tests weakened ${what}\n  CI will fail unless the PR description has a line "${LINE}". ${who}.`);
 process.exit(WARN_CODE);

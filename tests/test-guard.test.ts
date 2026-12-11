@@ -164,3 +164,33 @@ describe('test guard: on a laptop, before there is a PR description', () => {
     expect(result.output).toContain('CI will fail unless the PR description has a line');
   });
 });
+
+describe('test guard: a removed test is named, even when the totals stay equal', () => {
+  it('fails when a real test is swapped for an empty one with the same counts', () => {
+    repo = scratchRepo(MAIN);
+    const swapped = MAIN['tests/limit.test.ts'].replace(
+      /it\('rejects one cent over'[\s\S]*$/,
+      "it('works', () => {\n  expect(true).toBe(true);\n  expect(1).toBe(1);\n});\n",
+    );
+    repo.change({ 'tests/limit.test.ts': swapped });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('tests/limit.test.ts > rejects one cent over');
+  });
+
+  it('names a test inside a describe by its full title', () => {
+    const nested = { 'tests/limit.test.ts': `describe('REQ-TL-1 limit', () => {\n${MAIN['tests/limit.test.ts']}});\n` };
+    repo = scratchRepo(nested);
+    repo.change({ 'tests/limit.test.ts': nested['tests/limit.test.ts'].replace("it('rejects one cent over'", "it('rejects over'") });
+    expect(guard('').output).toContain('tests/limit.test.ts > REQ-TL-1 limit > rejects one cent over');
+  });
+
+  it('says a renamed test counts as removed and needs a code owner to approve it', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'tests/limit.test.ts': MAIN['tests/limit.test.ts'].replace("'rejects one cent over'", "'rejects a cent over'") });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('A renamed test counts as removed plus added');
+    expect(result.output).toContain('code owner');
+  });
+});
