@@ -1,7 +1,8 @@
 // PR title check: titles follow Conventional Commits, e.g. "feat: …" or "fix(limits): …".
 // Run: npm run check:title -- "feat: my change"   (CI passes the real title in PR_TITLE)
 //
-// Readable history, and changelogs for free. The prefix never decides which gates run;
+// A readable history, and PR titles a reviewer can scan to see what kind of change each is.
+// There is no changelog built from them. The prefix never decides which gates run;
 // scripts/changes.mjs decides that from the changed files.
 
 import { fail, pass } from './lib.mjs';

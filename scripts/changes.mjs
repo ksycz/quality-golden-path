@@ -4,18 +4,11 @@
 // It looks at the files, never at the PR title, because an agent can label a code change "docs:".
 
 import { appendFileSync } from 'node:fs';
-import { changedFiles } from './lib.mjs';
+import { changedFiles, isCodeChange, isDocs } from './lib.mjs';
 
-// Markdown that is behaviour or policy, not documentation: a change here always runs every gate.
-const NEVER_MINOR = [/^requirements\//, /^AGENTS\.md$/, /^CLAUDE\.md$/, /^\.claude\//, /^\.github\//];
-// Files that are documentation, as long as they are not on the list above.
-const DOCS = [/\.md$/, /^docs\//, /^LICENSE$/];
-
+// Run every gate unless every changed file is documentation (lib.mjs says which files are).
 const files = changedFiles();
-const isDocs = (file) => DOCS.some((re) => re.test(file)) && !NEVER_MINOR.some((re) => re.test(file));
-// Run every gate unless every changed file is documentation.
-// No changed files at all (e.g. a push to main) also runs every gate, to be safe.
-const code = files.length === 0 || !files.every(isDocs);
+const code = isCodeChange(files);
 
 console.log(`Changed files (${files.length}):\n${files.map((f) => `  ${isDocs(f) ? 'docs' : 'code'}  ${f}`).join('\n')}`);
 console.log(code ? '→ code change: all gates run' : '→ docs-only change: heavy gates skipped');
