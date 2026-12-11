@@ -1,5 +1,6 @@
 // The test guard (scripts/test-guard.mjs): a PR may not remove tests or assertions, or skip a test,
 // unless the description names the person who approved it. Run against a throwaway repo, as CI runs it.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { scratchRepo, type ScratchRepo } from './scratch-repo';
 
@@ -241,4 +242,14 @@ describe('test guard: a test file the runner no longer loads is removed', () => 
     expect(result.code).toBe(1);
     expect(result.output).toContain("can't read which test files vitest.config.ts loads");
   });
+});
+
+describe('test guard: the approval is a code owner review, the line only records it', () => {
+  it.each(['/tests/', '/e2e/', '/smoke/', '/vitest.config.ts', '/playwright.config.ts', '/stryker.config.mjs'])(
+    '%s needs a code owner',
+    (path) => {
+      const owners = readFileSync(new URL('../.github/CODEOWNERS', import.meta.url), 'utf8');
+      expect(owners.split('\n').map((line) => line.split(/\s+/))).toContainEqual([path, '@ksycz']);
+    },
+  );
 });

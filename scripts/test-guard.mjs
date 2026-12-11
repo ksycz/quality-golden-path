@@ -1,13 +1,15 @@
-// Test guard: fails a PR that removes tests or assertions, or skips a test, unless the description names who approved it.
+// Test guard: fails a PR that removes a test or an assertion, or skips one, unless the description names who approved it.
 // Run: npm run check:tests   (compares your branch, including uncommitted changes, with origin/main)
 //
 // An agent stuck on a red test can make it green by deleting, loosening or skipping it. The mutation gate
-// mutates only changed source files, so a PR that touches only tests never reaches it. This check counts,
-// across tests/, e2e/ and smoke/: test cases, expect() assertions, and tests that are skipped, focused
-// with .only, or left as todo or fixme. Fewer tests, fewer assertions or more skipped tests than on the
-// base branch fails, unless the description has a line "Test removed: <what and why>, approved by <name>".
-// Moving a test to another file is fine: the totals stay the same.
-// It counts, it doesn't read: a changed expected value is for the reviewer.
+// mutates only changed source files, so a PR that touches only tests never reaches it. This check reads,
+// in the files of tests/, e2e/ and smoke/ that the runners load (vitest.config.ts, playwright.config.ts):
+// each test by full title, expect() assertions, and calls that skip, focus or expect a failure, with
+// comments ignored. A test title gone from the base (a rename counts as removed plus added), fewer
+// assertions or more skips fails, unless the description has a line "Test removed: <what and why>,
+// approved by <name>". That line records why; the approval itself is a code owner's GitHub review, as
+// tests/, e2e/, smoke/ and the runner configs are in .github/CODEOWNERS. Moving a test to another file is fine.
+// It counts, it doesn't read: a loosened assertion (toBe to toBeDefined) is for mutation testing and the reviewer.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';

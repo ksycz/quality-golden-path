@@ -80,7 +80,7 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run check:data` | Fails on real-looking card numbers or IBANs | <1 s |
 | `npm run check:secrets` | Runs gitleaks for tokens, keys and passwords before you push. Shows SKIP if gitleaks isn't installed (`brew install gitleaks`); CI always scans | <1 s |
 | `npm run check:size` | Counts changed lines against `origin/main`: warns above 400, fails above 1,000 unless the PR says why. Moves, lockfiles and reports don't count | <1 s |
-| `npm run check:tests` | Compares tests, `expect()` assertions and skipped tests with `origin/main`: fewer tests or assertions, or more skips, fail in CI unless the PR names who approved it | <1 s |
+| `npm run check:tests` | Compares the tests the runners load with `origin/main`, by name, plus `expect()` assertions and skips: a test gone (a rename counts as removed plus added), fewer assertions or more skips fail in CI unless the PR names who approved it. The approval is a code owner's review; the line records why. A loosened assertion keeps every count: mutation testing and the review catch it | <1 s |
 | `npm run check:deps` | Every package added to `package.json` must exist on npm and be named in the PR with a reason | ~1 s |
 | `npm run check:title -- "feat: x"` | Checks a PR title against Conventional Commits | <1 s |
 | `npm run check:description -- body.md` | Checks a PR description against the PR template: every section filled in, "How to test locally" with this change's own steps, and on a code change the Tier 1 requirement, risks touched and test intent; on every PR what was not tested, and why | <1 s |
@@ -115,7 +115,7 @@ Stages 2 to 4 run in parallel after Stage 1. A full run takes about a minute.
 | `quality.yml` | The mutation bar and PR size limits the gates read, plus the Risk Tier, risk check switch and waivers, which no gate reads yet; owned by the QA Guild |
 | `scripts/` | The gate scripts, each with a header saying what it checks |
 | `stryker.config.mjs` | Mutation testing settings; the 80% bar comes from `quality.yml` |
-| `.github/CODEOWNERS` | Who must approve changes to the quality configuration |
+| `.github/CODEOWNERS` | Who must approve changes to the quality configuration, and to tests and the configs that decide which tests run |
 | `.github/rulesets/main.json` | A reviewable copy of the team ruleset for `main`: one approval, `gate` required, and the PR up to date with `main` |
 | `.github/name-guard.sha256` | Hashes of words that must never appear in this repo |
 
