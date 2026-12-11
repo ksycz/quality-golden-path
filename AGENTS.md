@@ -6,6 +6,9 @@ This repo is a **Tier 1** service: it decides whether money moves. The quality b
 
 Requirements live in `requirements/`. Risks live in `risks.yml`, each linked to a requirement. Tests encode what the requirement says, never what the code happens to do: when code and requirement disagree, the requirement wins and the code is the bug.
 
+- **Ask, don't guess.** When a requirement is unclear, silent on a case, or contradicts itself, stop and ask the human. Don't pick an answer and write it into a test: that turns a guess into a rule nobody agreed to.
+- **Never change a requirement to fit the code.** A requirement changes only in a PR about that change, reviewed by its owner. `CODEOWNERS` asks for that review, and `.claude/settings.json` blocks agents from editing `requirements/`.
+
 ## Making a change
 
 1. **Read** the requirement and the risks your change touches.
