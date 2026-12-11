@@ -3,6 +3,12 @@
 /quality.yml          @ksycz
 /risks.yml            @ksycz
 /stryker.config.mjs   @ksycz
+# Tests and the configs that decide which tests run: removing or skipping a test needs a code owner's review.
+/tests/               @ksycz
+/e2e/                 @ksycz
+/smoke/               @ksycz
+/vitest.config.ts     @ksycz
+/playwright.config.ts @ksycz
 /scripts/             @ksycz
 /.github/             @ksycz
 /AGENTS.md            @ksycz

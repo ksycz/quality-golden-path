@@ -1,5 +1,6 @@
 // The test guard (scripts/test-guard.mjs): a PR may not remove tests or assertions, or skip a test,
 // unless the description names the person who approved it. Run against a throwaway repo, as CI runs it.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { scratchRepo, type ScratchRepo } from './scratch-repo';
 
@@ -88,6 +89,66 @@ describe('test guard: weakened without a named approval', () => {
   });
 });
 
+describe('test guard: a test commented out is removed', () => {
+  const REJECTS = MAIN['tests/limit.test.ts'].slice(MAIN['tests/limit.test.ts'].indexOf("it('rejects"));
+  it.each`
+    style                | wrap
+    ${'line comments'}   | ${(text: string) => text.replace(/^/gm, '// ')}
+    ${'a block comment'} | ${(text: string) => `/*\n${text}*/\n`}
+  `('fails when a test is hidden in $style', ({ wrap }) => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'tests/limit.test.ts': MAIN['tests/limit.test.ts'].replace(REJECTS, wrap(REJECTS)) });
+    expect(guard('No approval line here.')).toMatchObject({ code: 1 });
+  });
+});
+
+// Every way Vitest (test API: skip, only, todo, fails, skipIf, runIf, options, context.skip) and
+// Playwright (test.skip, only, fixme, fail, test.describe.*) can stop a test from running or passing.
+describe('test guard: every skip, focus and expected-failure form counts', () => {
+  const REJECTS = "it('rejects one cent over', () => {";
+  it.each`
+    form                                 | line
+    ${'it.fails'}                        | ${"it.fails('rejects one cent over', () => {"}
+    ${'it.skipIf'}                       | ${"it.skipIf(true)('rejects one cent over', () => {"}
+    ${'it.runIf'}                        | ${"it.runIf(false)('rejects one cent over', () => {"}
+    ${'it.concurrent.skip'}              | ${"it.concurrent.skip('rejects one cent over', () => {"}
+    ${'describe.skipIf'}                 | ${"describe.skipIf(true)('limits', () => {}); it('rejects one cent over', () => {"}
+    ${'the skip option'}                 | ${"it('rejects one cent over', { skip: true }, () => {"}
+    ${'context.skip()'}                  | ${"it('rejects one cent over', (context) => { context.skip();"}
+    ${'skip() taken from the context'}   | ${"it('rejects one cent over', ({ skip }) => { skip();"}
+    ${'testInfo.fixme()'}                | ${"it('rejects one cent over', (_, testInfo) => { testInfo.fixme();"}
+    ${'testInfo.fail()'}                 | ${"it('rejects one cent over', (_, testInfo) => { testInfo.fail();"}
+    ${'a skip after other code'}         | ${"const x = 1; it.skip('rejects one cent over', () => {"}
+  `('fails on $form', ({ line }) => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'tests/limit.test.ts': MAIN['tests/limit.test.ts'].replace(REJECTS, line) });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('skipped or focused 0 → 1');
+  });
+
+  it.each`
+    form
+    ${'test.describe.skip'}
+    ${'test.describe.fixme'}
+    ${'test.describe.only'}
+  `('fails on Playwright $form', ({ form }) => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'e2e/day.e2e.ts': `${form}('a day', () => {\n${MAIN['e2e/day.e2e.ts']}});\n` });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('skipped or focused 0 → 1');
+  });
+
+  it('fails on Playwright test.fail, a test expected to fail', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'e2e/day.e2e.ts': MAIN['e2e/day.e2e.ts'].replace("test('a customer", "test.fail('a customer") });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('skipped or focused 0 → 1');
+  });
+});
+
 describe('test guard: weakened with a named approval', () => {
   it('passes with a warning that quotes the approval', () => {
     repo = scratchRepo(MAIN);
@@ -106,4 +167,93 @@ describe('test guard: on a laptop, before there is a PR description', () => {
     expect(result.code).toBe(79);
     expect(result.output).toContain('CI will fail unless the PR description has a line');
   });
+});
+
+describe('test guard: a removed test is named, even when the totals stay equal', () => {
+  it('fails when a real test is swapped for an empty one with the same counts', () => {
+    repo = scratchRepo(MAIN);
+    const swapped = MAIN['tests/limit.test.ts'].replace(
+      /it\('rejects one cent over'[\s\S]*$/,
+      "it('works', () => {\n  expect(true).toBe(true);\n  expect(1).toBe(1);\n});\n",
+    );
+    repo.change({ 'tests/limit.test.ts': swapped });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('tests/limit.test.ts > rejects one cent over');
+  });
+
+  it('names a test inside a describe by its full title', () => {
+    const nested = { 'tests/limit.test.ts': `describe('REQ-TL-1 limit', () => {\n${MAIN['tests/limit.test.ts']}});\n` };
+    repo = scratchRepo(nested);
+    repo.change({ 'tests/limit.test.ts': nested['tests/limit.test.ts'].replace("it('rejects one cent over'", "it('rejects over'") });
+    expect(guard('').output).toContain('tests/limit.test.ts > REQ-TL-1 limit > rejects one cent over');
+  });
+
+  it('says a renamed test counts as removed and needs a code owner to approve it', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'tests/limit.test.ts': MAIN['tests/limit.test.ts'].replace("'rejects one cent over'", "'rejects a cent over'") });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('A renamed test counts as removed plus added');
+    expect(result.output).toContain('code owner');
+  });
+});
+
+// The runners decide which files are tests: vitest.config.ts `include`/`exclude`, playwright.config.ts
+// `testDir`/`testMatch`/`testIgnore`. A test in a file they no longer load is gone.
+describe('test guard: a test file the runner no longer loads is removed', () => {
+  const VITEST = `export default defineConfig({ test: { include: ['tests/**/*.test.ts'] } });\n`;
+  const PLAYWRIGHT = `export default defineConfig({\n  projects: [\n    { name: 'e2e', testDir: 'e2e', testMatch: '*.e2e.ts' },\n  ],\n});\n`;
+  const WITH_CONFIGS = { ...MAIN, 'vitest.config.ts': VITEST, 'playwright.config.ts': PLAYWRIGHT };
+
+  it('passes with the runner configs when nothing changed', () => {
+    repo = scratchRepo(WITH_CONFIGS);
+    expect(guard('').output).toContain('3 test cases written');
+  });
+
+  it.each`
+    change                                       | from                     | to
+    ${'a Vitest file is renamed off the pattern'} | ${'tests/limit.test.ts'} | ${'tests/limit.ts'}
+    ${'a Playwright file is renamed off it'}      | ${'e2e/day.e2e.ts'}      | ${'e2e/day.ts'}
+  `('fails when $change', ({ from, to }) => {
+    repo = scratchRepo(WITH_CONFIGS);
+    repo.remove(from);
+    repo.change({ [to]: WITH_CONFIGS[from as keyof typeof MAIN] });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain(`${from} > `);
+  });
+
+  it.each`
+    config                    | edit
+    ${'vitest.config.ts'}     | ${(text: string) => text.replace("include: ['tests/**/*.test.ts']", "include: ['tests/**/*.test.ts'], exclude: ['tests/limit.test.ts']")}
+    ${'playwright.config.ts'} | ${(text: string) => text.replace("testMatch: '*.e2e.ts'", "testMatch: '*.e2e.ts', testIgnore: 'day*'")}
+  `('fails when $config stops loading a test file', ({ config, edit }) => {
+    repo = scratchRepo(WITH_CONFIGS);
+    repo.change({ [config]: edit(WITH_CONFIGS[config as 'vitest.config.ts']) });
+    expect(guard('No approval line here.')).toMatchObject({ code: 1 });
+  });
+
+  it.each`
+    change                                  | edit
+    ${'sets its patterns from a variable'}  | ${(r: ScratchRepo) => r.change({ 'vitest.config.ts': VITEST.replace("['tests/**/*.test.ts']", 'patterns') })}
+    ${'has a second exclude'}               | ${(r: ScratchRepo) => r.change({ 'vitest.config.ts': VITEST.replace('test: {', "optimizeDeps: { exclude: [] }, test: { exclude: ['tests/limit.test.ts'],") })}
+    ${'is deleted'}                         | ${(r: ScratchRepo) => r.remove('vitest.config.ts')}
+  `("fails when the Vitest config $change, so it can't read which files run", ({ edit }) => {
+    repo = scratchRepo(WITH_CONFIGS);
+    edit(repo);
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("can't read which test files vitest.config.ts loads");
+  });
+});
+
+describe('test guard: the approval is a code owner review, the line only records it', () => {
+  it.each(['/tests/', '/e2e/', '/smoke/', '/vitest.config.ts', '/playwright.config.ts', '/stryker.config.mjs'])(
+    '%s needs a code owner',
+    (path) => {
+      const owners = readFileSync(new URL('../.github/CODEOWNERS', import.meta.url), 'utf8');
+      expect(owners.split('\n').map((line) => line.split(/\s+/))).toContainEqual([path, '@ksycz']);
+    },
+  );
 });
