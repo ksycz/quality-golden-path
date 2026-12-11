@@ -6,6 +6,8 @@
 
 ## Tier 1 only
 
+<!-- Required when the change touches code. Each line needs an answer; "None: <why>" counts. Docs-only changes may delete this section. -->
+
 - **Requirement:** <!-- e.g. REQ-TL-1, link to requirements/… -->
 - **Risks touched:** <!-- e.g. RISK-TL-BOUNDARY -->
 - **Test intent:** <!-- In plain words: which behaviour the new tests prove, and how they would fail. -->

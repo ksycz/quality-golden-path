@@ -62,10 +62,12 @@ jobs:
         env:
           PR_TITLE: ${{ github.event.pull_request.title }} # passed as env, never interpolated into the script
       # The description follows the PR template, and "How to test locally" has this change's own steps.
+      # A code change also needs the Tier 1 section, so the script compares the changed files with the base.
       - name: PR description follows the template
         if: github.event_name == 'pull_request'
         run: node scripts/pr-description.mjs
         env:
+          BASE_REF: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
       - name: Name guard
         run: node scripts/name-guard.mjs

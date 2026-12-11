@@ -1,16 +1,34 @@
-// The PR description check (scripts/pr-description.mjs), run the way CI runs it: the description in PR_BODY.
-import { spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+// The PR description check (scripts/pr-description.mjs), run the way CI runs it: the description in PR_BODY,
+// in a throwaway repo whose changes decide whether this is a code change or docs-only.
+import { afterEach, describe, expect, it } from 'vitest';
+import { scratchRepo, type ScratchRepo } from './scratch-repo';
 
-const check = (body: string) => {
-  const run = spawnSync('node', ['scripts/pr-description.mjs'], { env: { ...process.env, PR_BODY: body, NO_COLOR: '1' }, encoding: 'utf8' });
-  return { passed: run.status === 0, output: run.stdout + run.stderr };
+const CODE_CHANGE = { 'src/limit.ts': 'export const limit = 2;\n' };
+const DOCS_CHANGE = { 'docs/notes.md': 'More notes.\n' };
+
+let repo: ScratchRepo | undefined;
+afterEach(() => repo?.cleanUp());
+
+/** Runs the check on `body`, in a repo where `changes` are this PR's changes. */
+const check = (body: string, changes: Record<string, string> = CODE_CHANGE) => {
+  repo = scratchRepo({ 'src/limit.ts': 'export const limit = 1;\n', 'docs/notes.md': 'Notes.\n' });
+  repo.change(changes);
+  const run = repo.run('pr-description.mjs', body);
+  return { passed: run.code === 0, output: run.output };
 };
 
-const description = (howTo = 'Open http://localhost:4310 and send 5000.00: it is sent.') => `
+const TIER_1 = `- **Requirement:** REQ-TL-1
+- **Risks touched:** RISK-TL-BOUNDARY
+- **Test intent:** A transfer of exactly the limit is approved; the test fails if it is rejected.`;
+
+const description = (howTo = 'Open http://localhost:4310 and send 5000.00: it is sent.', tier1 = TIER_1) => `
 ## What and why
 
 Adds the transfer page.
+
+## Tier 1 only
+
+${tier1}
 
 ## How to test locally
 
@@ -37,7 +55,7 @@ describe('PR description check', () => {
     expect(result.output).toContain('has only the default npm ci / npm run gates');
   });
 
-  it.each(['What and why', 'How to test locally', 'Checklist'])('fails when "%s" is missing', (title) => {
+  it.each(['What and why', 'Tier 1 only', 'How to test locally', 'Checklist'])('fails when "%s" is missing', (title) => {
     const result = check(description().replace(`## ${title}`, '## Something else'));
     expect(result.passed).toBe(false);
     expect(result.output).toContain(`"## ${title}" section is missing`);
@@ -55,5 +73,40 @@ describe('PR description check', () => {
 
   it('accepts Windows line endings from the GitHub web editor', () => {
     expect(check(description().replace(/\n/g, '\r\n')).passed).toBe(true);
+  });
+});
+
+describe('PR description check: Tier 1 section on a code change', () => {
+  it.each(['Requirement', 'Risks touched', 'Test intent'])('fails when "%s" holds only the template comment', (field) => {
+    const tier1 = TIER_1.replace(new RegExp(`(\\*\\*${field}:\\*\\*).*`), '$1 <!-- e.g. … -->');
+    const result = check(description(undefined, tier1));
+    expect(result.passed).toBe(false);
+    expect(result.output).toContain(`"${field}" in "## Tier 1 only" is empty`);
+  });
+
+  it('fails when a field is left out of the section', () => {
+    const result = check(description(undefined, TIER_1.split('\n').slice(0, 2).join('\n')));
+    expect(result.passed).toBe(false);
+    expect(result.output).toContain('"Test intent" in "## Tier 1 only" is empty');
+  });
+
+  it('accepts "None" with a reason, for a code change that touches no requirement', () => {
+    const tier1 = '- **Requirement:** None: a gate script\n- **Risks touched:** None\n- **Test intent:** The script fails a bad description.';
+    expect(check(description(undefined, tier1)).passed).toBe(true);
+  });
+
+  it('asks for it when no files changed, to be safe', () => {
+    expect(check(description().replace('## Tier 1 only', '## Something else'), {}).passed).toBe(false);
+  });
+});
+
+describe('PR description check: docs-only change', () => {
+  it('passes without the Tier 1 section, since no gate on code runs', () => {
+    expect(check(description().replace(/## Tier 1 only[\s\S]*?(?=## How)/, ''), DOCS_CHANGE).passed).toBe(true);
+  });
+
+  it('passes the template comments left in the Tier 1 section', () => {
+    const tier1 = '- **Requirement:** <!-- e.g. REQ-TL-1 -->\n- **Risks touched:** <!-- e.g. RISK-TL-BOUNDARY -->\n- **Test intent:** <!-- … -->';
+    expect(check(description(undefined, tier1), DOCS_CHANGE).passed).toBe(true);
   });
 });

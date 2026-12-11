@@ -51,7 +51,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 | `AGENTS.md` | **The Guide**: the rules every coding agent (and person) follows here |
 | `CLAUDE.md` | Imports `AGENTS.md`, plus Claude Code specifics. One Guide, many agents |
 | `.claude/skills/writing-tests/` | A skill: how to write a test from the requirement, with a bad and a good example |
-| `.github/pull_request_template.md` | Requirement, risks touched and test intent for Tier 1; "How to test locally" on every PR |
+| `.github/pull_request_template.md` | Requirement, risks touched and test intent on every code change; "How to test locally" on every PR |
 | `smoke/`, `e2e/` | Playwright: API smoke tests against the running service, and a customer's day on the transfer page in Chromium |
 | `dashboard/` | Builds the dashboard page from synthetic data in `dashboard/data.json` |
 | `ROADMAP.md` | What is done, what comes next and what is left out on purpose |
@@ -82,7 +82,7 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run check:tests` | Compares tests, `expect()` assertions and skipped tests with `origin/main`: fewer tests or assertions, or more skips, fail in CI unless the PR names who approved it | <1 s |
 | `npm run check:deps` | Every package added to `package.json` must exist on npm and be named in the PR with a reason | ~1 s |
 | `npm run check:title -- "feat: x"` | Checks a PR title against Conventional Commits | <1 s |
-| `npm run check:description -- body.md` | Checks a PR description against the PR template | <1 s |
+| `npm run check:description -- body.md` | Checks a PR description against the PR template: every section filled in, "How to test locally" with this change's own steps, and on a code change the Tier 1 requirement, risks touched and test intent | <1 s |
 | `npm run mutation` | Mutation testing on all code; report in `reports/mutation/index.html` | ~5 s here |
 | `npm run mutation:changed` | Mutation testing only on `src/` files changed vs `origin/main`, including uncommitted and new files. This is what `gates` and CI run | varies |
 | `npm run risk-coverage` | Tier 1 Risk Coverage from a full mutation run: per risk in `risks.yml`, the mutants in the code its tests run and how many the suite catches. A risk counts at 80% or more. Not a gate; the dashboard's numbers stay synthetic | ~25 s |
