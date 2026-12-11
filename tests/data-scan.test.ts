@@ -15,7 +15,7 @@ const IBAN = ibanOf('DE', '1'.repeat(18)); // 22 characters with valid check dig
 
 let repo: ScratchRepo;
 const scan = () => repo.run('data-scan.mjs');
-afterEach(() => repo.cleanUp());
+afterEach(() => repo?.cleanUp()); // the workflow tests below make no repo
 
 describe('Payment data scan: real-looking payment data fails', () => {
   it.each([

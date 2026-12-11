@@ -128,6 +128,13 @@ describe('Payment data rules: payment providers\' documented test values are all
 
   // Built at run time from the test values, so this file holds no other value that passes the checks.
   it.each([
+    ['after a test IBAN in groups of four', `${grouped(STRIPE_IBANS[0]!)} to ${grouped(ibanOf('NL', '1'.repeat(14)))}`],
+    ['after a short IBAN-shaped word', `ES2022 then ${grouped(IBAN)}`],
+  ])('still finds an IBAN in groups of four %s', (_, text) => {
+    expect(findPaymentData(text)).toEqual([{ line: 1, kind: 'IBAN-like string' }]);
+  });
+
+  it.each([
     ['a card number one digit away from a test card', withCheckDigit(STRIPE_CARDS[0]!.slice(0, -2) + '5')],
     ['an IBAN one digit away from a test IBAN', ibanOf('DE', STRIPE_IBANS[0]!.slice(4, -1) + '9')],
   ])('still finds %s', (_, value) => {
