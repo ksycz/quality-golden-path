@@ -10,10 +10,17 @@
 // It counts, it doesn't read: a changed expected value is for the reviewer.
 
 import { existsSync, readFileSync } from 'node:fs';
+import { matchesGlob } from 'node:path';
 import { WARN_CODE, c, fail, git, pass } from './lib.mjs';
 
 const DIRS = ['tests', 'e2e', 'smoke'];
 const LINE = 'Test removed: <what and why>, approved by <name>';
+const VITEST = 'vitest.config.ts';
+const PLAYWRIGHT = 'playwright.config.ts';
+// The runners' own default file patterns, for a config that doesn't set one.
+const DEFAULT_MATCH = ['**/*.{test,spec}.{ts,tsx,js,jsx,mts,mjs,cts,cjs}'];
+// Settings that choose tests in ways this check doesn't read, so it can't say what runs.
+const UNREAD = { [VITEST]: /\b(?:projects|workspace|dir|root|testNamePattern)\s*:/, [PLAYWRIGHT]: /\b(?:grep|grepInvert)\s*:/ };
 
 // expect(…) and Playwright's expect.soft(…).
 const ASSERTION = /\bexpect(?:\.soft)?\s*\(/g;
@@ -186,17 +193,92 @@ function tally(files, read) {
   return all;
 }
 
+// The file patterns a config sets under `key`, between `from` and `to`: one string or a list of strings.
+// Anything else (a variable, a regex, a function call) can't be read without running the config.
+function patterns(config, src, code, key, [from, to] = [0, code.length]) {
+  const found = new RegExp(`(?<![\\w$.])${key}\\s*:\\s*`, 'g');
+  found.lastIndex = from;
+  const match = found.exec(code);
+  if (!match || match.index >= to) return undefined;
+  const at = match.index + match[0].length;
+  const quote = /['"]/.test(code[at]) ? code.indexOf(code[at], at + 1) + 1 : 0;
+  const list = code[at] === '[' ? args(code, at) : [[at, quote || at + 1]];
+  return list.map(([start, end]) => {
+    const text = src.slice(start, end).trim();
+    if (!/^(['"])[^'"]*\1$/.test(text)) throw new Error(`can't read which test files ${config} loads: its ${key} isn't plain text`);
+    return text.slice(1, -1);
+  });
+}
+
+const matchesAny = (file, globs) => globs.some((glob) => matchesGlob(file, glob));
+
+// Which files the runners load, from their configs as `read` gives them: Vitest's include and exclude,
+// and for each Playwright project its testDir, testMatch and testIgnore (matched as Playwright does,
+// anywhere in the path). With no config at all, every file counts. A config it can't read throws.
+function loads(read) {
+  const configs = [VITEST, PLAYWRIGHT].filter((config) => read(config) !== undefined);
+  if (configs.length === 0) return () => true;
+  const runners = [];
+  for (const config of configs) {
+    const src = read(config);
+    const code = codeOnly(src);
+    const unread = code.match(UNREAD[config]);
+    if (unread) throw new Error(`can't read which test files ${config} loads: it sets ${unread[0]}`);
+    const get = (key, range) => patterns(config, src, code, key, range);
+    if (config === VITEST) {
+      const include = get('include') ?? DEFAULT_MATCH;
+      const exclude = get('exclude') ?? [];
+      runners.push((file) => matchesAny(file, include) && !matchesAny(file, exclude));
+      continue;
+    }
+    const list = /(?<![\w$.])projects\s*:\s*\[/.exec(code);
+    const open = list ? list.index + list[0].length - 1 : 0;
+    const projects = list ? args(code, open) : [[0, code.length]];
+    const end = list ? closing(code, open) : 0;
+    const outside = code.slice(0, open) + ' '.repeat(end - open) + code.slice(end);
+    const top = (key) => patterns(config, src, outside, key);
+    const anywhere = (globs) => globs.map((glob) => (glob.startsWith('**/') ? glob : `**/${glob}`));
+    for (const range of projects) {
+      const dir = (get('testDir', range) ?? top('testDir') ?? ['.'])[0].replace(/^\.\/?|\/$/g, '');
+      const match = anywhere(get('testMatch', range) ?? top('testMatch') ?? DEFAULT_MATCH);
+      const ignore = anywhere(get('testIgnore', range) ?? top('testIgnore') ?? []);
+      runners.push((file) => (!dir || file.startsWith(`${dir}/`)) && matchesAny(file, match) && !matchesAny(file, ignore));
+    }
+  }
+  return (file) => runners.some((runs) => runs(file));
+}
+
 // The base: test files where this branch left the base branch, so other people's merges don't count.
 const base = process.env.BASE_REF ?? 'origin/main';
 const mergeBase = git('merge-base', base, 'HEAD');
-const baseFiles = git('ls-tree', '-r', '--name-only', mergeBase, '--', ...DIRS).split('\n').filter(Boolean);
-const before = tally(baseFiles, (file) => git('show', `${mergeBase}:${file}`));
-
+const readBase = (file) => (git('ls-tree', '--name-only', mergeBase, '--', file) ? git('show', `${mergeBase}:${file}`) : undefined);
 // Now: the files on disk, so locally uncommitted and new files count too.
+const readNow = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : undefined);
+
+// A runner config it can't read: on the base, every file counts; now, none does, so its tests show as gone.
+// A config deleted since the base can't be read either: the runner would fall back to defaults no one reviewed.
+const unread = [];
+function loader(read, fallback) {
+  try {
+    return loads(read);
+  } catch (error) {
+    if (!fallback) unread.push(error.message);
+    return () => fallback;
+  }
+}
+const baseLoads = loader(readBase, true);
+const nowLoads = loader((config) => {
+  const text = readNow(config);
+  if (text === undefined && readBase(config) !== undefined) throw new Error(`can't read which test files ${config} loads: it was deleted`);
+  return text;
+}, false);
+
+const baseFiles = git('ls-tree', '-r', '--name-only', mergeBase, '--', ...DIRS).split('\n').filter(Boolean);
+const before = tally(baseFiles.filter(baseLoads), readBase);
 const nowFiles = git('ls-files', '--cached', '--others', '--exclude-standard', '--', ...DIRS)
   .split('\n')
-  .filter((file) => file && existsSync(file));
-const now = tally(nowFiles, (file) => readFileSync(file, 'utf8'));
+  .filter((file) => file && existsSync(file) && nowLoads(file));
+const now = tally(nowFiles, readNow);
 
 // Tests on the base that are gone now, by full title. A test that moved to another file keeps its title,
 // so it isn't gone; a renamed one is gone, and the new name is a new test.
@@ -214,6 +296,7 @@ const dropped = [
   now.assertions < before.assertions && `expect() calls ${before.assertions} → ${now.assertions}`,
   now.skipped > before.skipped && `skipped or focused ${before.skipped} → ${now.skipped}`,
   gone.length > 0 && `${gone.length} test${gone.length === 1 ? '' : 's'} gone`,
+  ...unread,
 ].filter(Boolean);
 
 if (dropped.length === 0) {

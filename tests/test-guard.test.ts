@@ -194,3 +194,51 @@ describe('test guard: a removed test is named, even when the totals stay equal',
     expect(result.output).toContain('code owner');
   });
 });
+
+// The runners decide which files are tests: vitest.config.ts `include`/`exclude`, playwright.config.ts
+// `testDir`/`testMatch`/`testIgnore`. A test in a file they no longer load is gone.
+describe('test guard: a test file the runner no longer loads is removed', () => {
+  const VITEST = `export default defineConfig({ test: { include: ['tests/**/*.test.ts'] } });\n`;
+  const PLAYWRIGHT = `export default defineConfig({\n  projects: [\n    { name: 'e2e', testDir: 'e2e', testMatch: '*.e2e.ts' },\n  ],\n});\n`;
+  const WITH_CONFIGS = { ...MAIN, 'vitest.config.ts': VITEST, 'playwright.config.ts': PLAYWRIGHT };
+
+  it('passes with the runner configs when nothing changed', () => {
+    repo = scratchRepo(WITH_CONFIGS);
+    expect(guard('').output).toContain('3 test cases written');
+  });
+
+  it.each`
+    change                                       | from                     | to
+    ${'a Vitest file is renamed off the pattern'} | ${'tests/limit.test.ts'} | ${'tests/limit.ts'}
+    ${'a Playwright file is renamed off it'}      | ${'e2e/day.e2e.ts'}      | ${'e2e/day.ts'}
+  `('fails when $change', ({ from, to }) => {
+    repo = scratchRepo(WITH_CONFIGS);
+    repo.remove(from);
+    repo.change({ [to]: WITH_CONFIGS[from as keyof typeof MAIN] });
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain(`${from} > `);
+  });
+
+  it.each`
+    config                    | edit
+    ${'vitest.config.ts'}     | ${(text: string) => text.replace("include: ['tests/**/*.test.ts']", "include: ['tests/**/*.test.ts'], exclude: ['tests/limit.test.ts']")}
+    ${'playwright.config.ts'} | ${(text: string) => text.replace("testMatch: '*.e2e.ts'", "testMatch: '*.e2e.ts', testIgnore: 'day*'")}
+  `('fails when $config stops loading a test file', ({ config, edit }) => {
+    repo = scratchRepo(WITH_CONFIGS);
+    repo.change({ [config]: edit(WITH_CONFIGS[config as 'vitest.config.ts']) });
+    expect(guard('No approval line here.')).toMatchObject({ code: 1 });
+  });
+
+  it.each`
+    change                                  | edit
+    ${'sets its patterns from a variable'}  | ${(r: ScratchRepo) => r.change({ 'vitest.config.ts': VITEST.replace("['tests/**/*.test.ts']", 'patterns') })}
+    ${'is deleted'}                         | ${(r: ScratchRepo) => r.remove('vitest.config.ts')}
+  `("fails when the Vitest config $change, so it can't read which files run", ({ edit }) => {
+    repo = scratchRepo(WITH_CONFIGS);
+    edit(repo);
+    const result = guard('No approval line here.');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("can't read which test files vitest.config.ts loads");
+  });
+});
