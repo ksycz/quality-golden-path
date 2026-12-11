@@ -23,6 +23,7 @@ Done means: every gate is green locally, and every risk your change touches has 
 - Money rules get boundary tests (exactly at the limit, one cent over, one cent under) and at least one property-based test (fast-check).
 - Amounts are whole cents. Test amounts read in euros through `eur()` in `tests/money.ts`.
 - Test data is synthetic. Secrets stay out of the repo, fixtures included.
+- What was not tested, and why, is written in the PR under "Not tested, and why" ("Nothing" is an answer), so the risks left open are visible to the reviewer.
 
 ## Guardrails
 

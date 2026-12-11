@@ -21,6 +21,10 @@ npm run gates   # run every gate CI runs, including mutation testing
 
 <!-- Add the exact steps a reviewer can run to see this change work. -->
 
+## Not tested, and why
+
+<!-- What this change leaves untested, by tests or by hand, and why: a risk you accept, a check that needs a tool we don't have. Nothing left out? Write "Nothing". -->
+
 ## Checklist
 
 - [ ] No test was removed or weakened (or a human approved it, in a line `Test removed: <what and why>, approved by <name>`)

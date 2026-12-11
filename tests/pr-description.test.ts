@@ -21,7 +21,11 @@ const TIER_1 = `- **Requirement:** REQ-TL-1
 - **Risks touched:** RISK-TL-BOUNDARY
 - **Test intent:** A transfer of exactly the limit is approved; the test fails if it is rejected.`;
 
-const description = (howTo = 'Open http://localhost:4310 and send 5000.00: it is sent.', tier1 = TIER_1) => `
+const description = (
+  howTo = 'Open http://localhost:4310 and send 5000.00: it is sent.',
+  tier1 = TIER_1,
+  notTested = 'The page on a phone screen: no phone browser in CI yet.',
+) => `
 ## What and why
 
 Adds the transfer page.
@@ -39,6 +43,10 @@ npm run gates
 
 ${howTo}
 
+## Not tested, and why
+
+${notTested}
+
 ## Checklist
 
 - [x] Only synthetic data, no secrets
@@ -55,7 +63,7 @@ describe('PR description check', () => {
     expect(result.output).toContain('has only the default npm ci / npm run gates');
   });
 
-  it.each(['What and why', 'Tier 1 only', 'How to test locally', 'Checklist'])('fails when "%s" is missing', (title) => {
+  it.each(['What and why', 'Tier 1 only', 'How to test locally', 'Not tested, and why', 'Checklist'])('fails when "%s" is missing', (title) => {
     const result = check(description().replace(`## ${title}`, '## Something else'));
     expect(result.passed).toBe(false);
     expect(result.output).toContain(`"## ${title}" section is missing`);
@@ -73,6 +81,24 @@ describe('PR description check', () => {
 
   it('accepts Windows line endings from the GitHub web editor', () => {
     expect(check(description().replace(/\n/g, '\r\n')).passed).toBe(true);
+  });
+});
+
+describe('PR description check: what was not tested', () => {
+  it('accepts "Nothing" as an answer', () => {
+    expect(check(description(undefined, undefined, 'Nothing.')).passed).toBe(true);
+  });
+
+  it('fails when the section holds only the template comment', () => {
+    const result = check(description(undefined, undefined, '<!-- What this PR leaves untested, and why. -->'));
+    expect(result.passed).toBe(false);
+    expect(result.output).toContain('"## Not tested, and why" section is empty');
+  });
+
+  it('asks for it on a docs-only change too', () => {
+    const result = check(description().replace('## Not tested, and why', '## Something else'), DOCS_CHANGE);
+    expect(result.passed).toBe(false);
+    expect(result.output).toContain('"## Not tested, and why" section is missing');
   });
 });
 

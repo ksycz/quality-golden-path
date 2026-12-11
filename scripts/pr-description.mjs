@@ -8,6 +8,8 @@
 // A code change also needs "Tier 1 only" filled in: the requirement, the risks touched and the test
 // intent, each with text of its own ("None: <why>" is an answer). A docs-only change, decided from the
 // changed files the way scripts/changes.mjs decides it, runs no gate on code and skips that section.
+// "Not tested, and why" is on every PR: what the change leaves untested is a risk the reviewer should
+// see, and "Nothing" is an answer.
 // Changed files are compared with BASE_REF (CI sets it; locally origin/main), work not committed yet included.
 
 import { readFileSync } from 'node:fs';
@@ -26,7 +28,7 @@ function codeChange() {
 }
 const code = codeChange();
 
-const REQUIRED = ['What and why', ...(code ? [TIER_1] : []), 'How to test locally', 'Checklist'];
+const REQUIRED = ['What and why', ...(code ? [TIER_1] : []), 'How to test locally', 'Not tested, and why', 'Checklist'];
 const DEFAULT_STEPS = [/^npm ci\b.*$/gm, /^npm run gates\b.*$/gm, /^```(bash)?$/gm];
 
 const file = process.argv[2];
