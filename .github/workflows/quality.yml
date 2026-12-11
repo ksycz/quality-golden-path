@@ -52,7 +52,7 @@ jobs:
 
   # Checks that cost seconds, so they run on every change, docs included.
   cheap:
-    name: "Stage 0 · PR checks · PR title and description, names, size, tests kept, new packages, secrets"
+    name: "Stage 0 · PR checks · PR title and description, names, payment data, size, tests kept, new packages, secrets"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -72,6 +72,9 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
       - name: Name guard
         run: node scripts/name-guard.mjs
+      # Here, not in Stage 1, so a docs-only change is scanned too: a Markdown file can hold an IBAN.
+      - name: No real payment data · card numbers and IBANs
+        run: node scripts/data-scan.mjs
       # Warns above pr_size_warn changed lines; fails above pr_size_max unless the description says why.
       - name: PR size
         if: github.event_name == 'pull_request'
@@ -106,7 +109,7 @@ jobs:
 
   # Stage 1: everything that runs in under a minute. Skipped for docs-only changes.
   fast:
-    name: "Stage 1 · Fast · lint, types, tests, risks, payment data"
+    name: "Stage 1 · Fast · lint, types, tests, risks"
     outputs:
       tests: ${{ steps.summary.outputs.tests }}
       risks: ${{ steps.summary.outputs.risks }}
@@ -129,8 +132,6 @@ jobs:
         run: npm test 2>&1 | tee "$RUNNER_TEMP/tests.log"
       - name: Risks have tests · every risk in risks.yml has a test naming it
         run: npm run check:risks 2>&1 | tee "$RUNNER_TEMP/risks.log"
-      - name: No real payment data · card numbers and IBANs
-        run: npm run check:data
       # Result lines for the run's Summary page, even when a step above failed.
       - id: summary
         name: Write results to the Summary page
@@ -264,8 +265,8 @@ jobs:
             echo "| Stage | What it checks | Result | Detail |"
             echo "|---|---|---|---|"
             echo "| Which gates apply | Code or docs-only, from the changed files (never the PR title) | $(badge "$CHANGES") | $([ "$CODE" = "true" ] && echo "code change: every gate runs" || echo "docs only: heavy gates skipped") |"
-            echo "| Stage 0 · PR checks | PR title and description, name guard, PR size, no tests removed, new packages exist and are named, secret scan | $(badge "$CHEAP") | |"
-            echo "| Stage 1 · Fast | Lint, types, tests, every risk has a test, no real payment data | $(badge "$FAST") | ${TESTS:+tests $TESTS}${RISKS:+ · $RISKS} |"
+            echo "| Stage 0 · PR checks | PR title and description, name guard, no real payment data, PR size, no tests removed, new packages exist and are named, secret scan | $(badge "$CHEAP") | |"
+            echo "| Stage 1 · Fast | Lint, types, tests, every risk has a test | $(badge "$FAST") | ${TESTS:+tests $TESTS}${RISKS:+ · $RISKS} |"
             echo "| Stage 2 · Evidence | Mutation score on changed code, 80% needed | $(badge "$EVIDENCE") | $MUTATION |"
             echo "| Stage 3 · Smoke | The real service starts and answers | $(badge "$SMOKE") | ${SMOKE_TESTS} |"
             echo "| Stage 4 · End to end | A customer's day on the transfer page, in Chromium | $(badge "$E2E") | ${E2E_TESTS} |"

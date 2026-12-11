@@ -77,7 +77,7 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run lint` | ESLint: likely bugs and unused code | ~1 s |
 | `npm run check:risks` | Fails if a risk in `risks.yml` has no `describe` naming the risk and its requirement ID | <1 s |
 | `npm run check:names` | Fails if a word from the hashed deny list appears in any file | <1 s |
-| `npm run check:data` | Fails on real-looking card numbers or IBANs | <1 s |
+| `npm run check:data` | Fails on real-looking card numbers (Luhn) or IBANs (check digits and country length), in any file, docs included. Payment providers' documented test values, listed in `scripts/payment-data.mjs`, pass | <1 s |
 | `npm run check:secrets` | Runs gitleaks for tokens, keys and passwords before you push. Shows SKIP if gitleaks isn't installed (`brew install gitleaks`); CI always scans | <1 s |
 | `npm run check:size` | Counts changed lines against `origin/main`: warns above 400, fails above 1,000 unless the PR says why. Moves, lockfiles and reports don't count | <1 s |
 | `npm run check:tests` | Compares the tests the runners load with `origin/main`, by name, plus `expect()` assertions and skips: a test gone (a rename counts as removed plus added), fewer assertions or more skips fail in CI unless the PR names who approved it. The approval is a code owner's review; the line records why. A loosened assertion keeps every count: mutation testing and the review catch it | <1 s |
@@ -87,7 +87,7 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run mutation` | Mutation testing on all code; report in `reports/mutation/index.html` | ~5 s here |
 | `npm run mutation:changed` | Mutation testing only on `src/` files changed vs `origin/main`, including uncommitted and new files. This is what `gates` and CI run | varies |
 | `npm run risk-coverage` | Tier 1 Risk Coverage from a full mutation run: per risk in `risks.yml`, the mutants in the code its tests run and how many the suite catches. A risk counts at 80% or more. Not a gate; the dashboard's numbers stay synthetic | ~25 s |
-| `npm run gates` | Everything above in order, the same checks CI runs, with one PASS/FAIL/SKIP report; on failure it shows only what broke | ~10 s here |
+| `npm run gates` | Everything above, in CI's stages: Stage 0 PR checks (names, payment data, secrets, size, tests kept, packages), then Stage 1 and the rest. One PASS/FAIL/SKIP report; on failure it shows only what broke | ~10 s here |
 
 ```bash
 npm run gates                       # run every gate locally before opening a PR
@@ -101,8 +101,8 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 | Job | What it checks |
 |---|---|
 | Which gates apply | Code or docs-only, from the changed files |
-| Stage 0 · PR checks | PR title and description, names, size, tests kept, new packages, secrets. Runs on every PR, docs included. It installs nothing and needs no other job, so it runs beside Stage 1, not before it |
-| Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a `describe` naming it and its requirement, no real payment data |
+| Stage 0 · PR checks | PR title and description, names, no real payment data, size, tests kept, new packages, secrets. Runs on every PR, docs included. It installs nothing and needs no other job, so it runs beside Stage 1, not before it |
+| Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a `describe` naming it and its requirement |
 | Stage 2 · Evidence | Mutation testing on changed code; Tier 1 needs 80% |
 | Stage 3 · Smoke | The real service starts and answers |
 | Stage 4 · End to end | A customer's day on the transfer page |

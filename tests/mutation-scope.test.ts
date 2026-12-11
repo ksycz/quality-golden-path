@@ -12,6 +12,7 @@ describe('Mutation gate scope: changed code is mutated', () => {
     'src/money/rounding.ts', // in a subfolder
     '.claude/hooks/command-guard.ts', // the agent guard is code with rules, so its tests must catch real bugs too
     '.claude/hooks/file-guard.ts',
+    'scripts/payment-data.mjs', // the payment data scanner is code with rules: a miss lets real card data merge
   ])('mutates %s', (file) => {
     expect(mutate([file])).toEqual([file]);
   });
