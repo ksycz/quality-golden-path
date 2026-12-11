@@ -15,6 +15,8 @@ export interface ScratchRepo {
   remove(path: string): void;
   /** Runs scripts/<script> in the repo, with the PR description in PR_BODY when one is given. */
   run(script: string, prBody?: string): { code: number | null; output: string };
+  /** Runs any Node file in the repo, with `input` on standard input, the way a Claude Code hook is run. */
+  runFile(file: string, input: string): { code: number | null; stdout: string; stderr: string };
   /** Deletes the repo. */
   cleanUp(): void;
 }
@@ -44,6 +46,11 @@ export function scratchRepo(files: Record<string, string>): ScratchRepo {
       if (prBody !== undefined) env.PR_BODY = prBody;
       const result = spawnSync('node', [join(SCRIPTS, script)], { cwd: dir, env, encoding: 'utf8' });
       return { code: result.status, output: result.stdout + result.stderr };
+    },
+    runFile: (file, input) => {
+      const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, NO_COLOR: '1' };
+      const result = spawnSync('node', [file], { cwd: dir, env, input, encoding: 'utf8' });
+      return { code: result.status, stdout: result.stdout, stderr: result.stderr };
     },
     cleanUp: () => rmSync(dir, { recursive: true, force: true }),
   };
