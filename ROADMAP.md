@@ -36,6 +36,7 @@ In the order it landed.
 | 24 | docs: README starts with the demo | The README opens with pull request 9 and says what is built and what is only described |
 | 25 | fix: quality config and docs | The mutation bar is read from `quality.yml`; synthetic teams are named "Team …"; docs match the strategy |
 | 26 | ci: guard removed tests and new packages | Cheap checks fail a PR that removes or skips tests without a named approver, or adds a package that isn't on npm or isn't named with a reason. A boundary property test and a one-reason customer-id test |
+| 27 | feat: agent command guard | A Claude Code hook in the repo (`.claude/hooks/command-guard.ts`) blocks destructive commands before the agent runs them: lost git work, force pushes, pushes to `main`, `rm -rf` outside temporary folders, deleting Docker volumes, `DROP`/`TRUNCATE`, merging PRs, changes to pull request 9, and piping downloads into a shell. Tested on both sides: each blocked command has a safe look-alike that must stay allowed |
 
 ## Next
 
@@ -45,7 +46,6 @@ In the order they will be built. The first one closes the biggest gap between th
 |---|---|---|---|
 | 1 | Scheduled synthetic check | A Playwright check against the live dashboard every few hours; a failure opens an issue | Confirm it |
 | 2 | Renovate | Dependency updates as small PRs, held for a week after release, so they go through the same gates | Prove it |
-| 3 | Agent git guardrails | A Claude Code hook that blocks force pushes, pushes to `main` and other destructive git commands | Prove it |
 
 ## Later
 
@@ -58,6 +58,8 @@ Ideas worth doing once the above is in place. Each needs more than this repo has
 - **Canary release.** Send a small share of real traffic to a new version and roll back on errors. Needs a real deployment.
 - **Accessibility checks.** Run @axe-core/playwright on the transfer page in Stage 4, so a missing label or poor contrast fails the PR.
 - **More browsers.** Add Firefox and WebKit to the e2e projects once customers use them enough to justify the extra CI time.
+- **Count reviewable lines.** The PR size check already skips lock files and reports. Table-style test data and docs could count for less than logic, so a PR isn't split along a bad seam, such as code apart from its tests, just to get under 400.
+- **Test the PR size limit on real data.** Once the dashboard has real PRs, chart size against time to first review and to merge. If the curve bends well before or after 400, move the limit in `quality.yml`.
 
 ## Not planned
 
