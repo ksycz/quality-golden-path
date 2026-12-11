@@ -14,7 +14,8 @@ export default {
   testRunner: 'vitest',               // run mutants with our normal Vitest tests
   // Production code only, never the tests. server.ts is wiring with no logic; the smoke tests cover it.
   // The agent guard hooks are code with rules too: a guard whose tests miss a bug lets a destructive command through.
-  mutate: ['src/**/*.ts', '.claude/hooks/**/*.ts', '!src/server.ts'],
+  // So is the payment data scanner: a scanner whose tests miss a bug lets real card numbers or IBANs merge.
+  mutate: ['src/**/*.ts', '.claude/hooks/**/*.ts', 'scripts/payment-data.mjs', '!src/server.ts'],
   reporters: ['clear-text', 'progress', 'html', 'json'],
   htmlReporter: { fileName: 'reports/mutation/index.html' }, // open in a browser to see each mutant
   jsonReporter: { fileName: 'reports/mutation/mutation.json' }, // read by the dashboard later
