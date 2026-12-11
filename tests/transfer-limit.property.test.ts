@@ -9,7 +9,7 @@ import { decideTransfer, MAX_TRANSFER_CENTS } from '../src/transfer-limit';
 
 /** Any whole number of cents from €0 to €100,000. */
 const anyCents = fc.integer({ min: 0, max: 10_000_000 });
-/** Any valid transfer amount: from one cent to the €10,000 maximum for one transfer (REQ-TL-6). */
+/** Any valid transfer amount: from one cent to the €10,000 maximum for one transfer (REQ-TL-7). */
 const anyAmount = fc.integer({ min: 1, max: MAX_TRANSFER_CENTS });
 /** Any whole amount over the maximum for one transfer, up to the largest JavaScript can count exactly. */
 const anyTooLarge = fc.integer({ min: MAX_TRANSFER_CENTS + 1, max: Number.MAX_SAFE_INTEGER });
@@ -54,7 +54,7 @@ describe('rules that hold for any amounts', () => {
     );
   });
 
-  describe('RISK-TL-MAX · REQ-TL-6: one transfer is at most €10,000', () => {
+  describe('RISK-TL-MAX · REQ-TL-7: one transfer is at most €10,000', () => {
     it('rejects any amount over the maximum as too large, whatever the limit and the day total', () => {
       fc.assert(
         fc.property(anyTooLarge, anyCents, anyCents, (amountCents, sentTodayCents, dailyLimitCents) => {

@@ -1,5 +1,6 @@
 // Example-based tests for the daily transfer limit.
-// Every expected value comes from requirements/daily-transfer-limit.md, never from running the code.
+// Every expected value comes from requirements/daily-transfer-limit.md and requirements/transfer-maximum.md,
+// never from running the code.
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DAILY_LIMIT_CENTS, decideTransfer } from '../src/transfer-limit';
 import { eur } from './money';
@@ -82,7 +83,7 @@ describe('REQ-TL-5: default and custom limits', () => {
 
 });
 
-describe('REQ-TL-7: a bad limit or day total is a system error, not a customer decision', () => {
+describe('REQ-TL-8: a bad limit or day total is a system error, not a customer decision', () => {
   it.each([
     ['a negative limit', { dailyLimitCents: -1, sentTodayCents: 0 }],
     ['a limit with half a cent', { dailyLimitCents: 10.5, sentTodayCents: 0 }],
@@ -93,7 +94,7 @@ describe('REQ-TL-7: a bad limit or day total is a system error, not a customer d
   });
 });
 
-describe('RISK-TL-MAX · REQ-TL-6: one transfer is at most €10,000', () => {
+describe('RISK-TL-MAX · REQ-TL-7: one transfer is at most €10,000', () => {
   const roomy = { dailyLimitCents: eur(20000), sentTodayCents: 0 };
 
   it('allows exactly €10,000 when the daily limit has room', () => {

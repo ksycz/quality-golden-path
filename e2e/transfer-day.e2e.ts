@@ -50,7 +50,7 @@ for (const typed of ['0', '-5', '12.345']) {
   });
 }
 
-test('RISK-TL-MAX · REQ-TL-6: more than €10,000 in one transfer is not sent, and the page says the most', async ({ page }) => {
+test('RISK-TL-MAX · REQ-TL-7: more than €10,000 in one transfer is not sent, and the page says the most', async ({ page }) => {
   await openTransferPage(page);
   await send(page, '10000.01');
   await expect(answer(page)).toHaveText('Not sent: the most you can send in one transfer is €10,000.00.');
