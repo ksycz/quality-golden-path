@@ -7,14 +7,12 @@
 // Only changed source files are mutated, to keep the PR fast; the full run is `npm run mutation`.
 
 import { execFileSync } from 'node:child_process';
-import { changedFilesWithLocal } from './lib.mjs';
+import { changedFilesWithLocal, filesToMutate } from './lib.mjs';
 import stryker from '../stryker.config.mjs';
 
-// Files stryker.config.mjs excludes with "!path" stay excluded here too.
-const excluded = new Set(stryker.mutate.filter((p) => p.startsWith('!')).map((p) => p.slice(1)));
-
+// What counts as code to mutate comes from stryker.config.mjs, so this gate and `npm run mutation` agree.
 // Includes uncommitted and new files, so running it before a commit checks what you are about to push.
-const changed = changedFilesWithLocal().filter((file) => /^src\/.*\.ts$/.test(file) && !excluded.has(file));
+const changed = filesToMutate(changedFilesWithLocal(), stryker.mutate);
 if (changed.length === 0) {
   console.log('✓ No source files changed: mutation gate not needed');
   process.exit(0);
