@@ -61,6 +61,7 @@ describe('Payment data rules: IBANs with valid check digits are found', () => {
     ['in full groups of four, followed by a four-letter word', `${grouped(ibanOf('BE', '1'.repeat(12)))} also`],
     ['stuck to a label', `iban_${IBAN}`],
     ['from a country outside the length table', ibanOf('NO', '1'.repeat(11))],
+    ['at the longest IBAN length, 34 characters', ibanOf('ZZ', '1'.repeat(30))],
   ])('finds an IBAN written %s', (_, value) => {
     expect(findPaymentData(`Pay to ${value}.`)).toEqual([{ line: 1, kind: 'IBAN-like string' }]);
   });
@@ -70,7 +71,7 @@ describe('Payment data rules: IBANs with valid check digits are found', () => {
   });
 
   it('reports an IBAN once, not also its digits as a card, and still finds a card next to it', () => {
-    expect(findPaymentData(`${grouped(IBAN)} ${CARD}`)).toEqual([
+    expect(findPaymentData(`${grouped(IBAN)} ${grouped(CARD)}`)).toEqual([
       { line: 1, kind: 'card-like number' },
       { line: 1, kind: 'IBAN-like string' },
     ]);
