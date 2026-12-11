@@ -1,12 +1,15 @@
 // Daily transfer limit: decides whether a customer may send a transfer today.
-// The rules come from requirements/daily-transfer-limit.md (REQ-TL-1 to REQ-TL-5).
+// The rules come from requirements/daily-transfer-limit.md (REQ-TL-1 to REQ-TL-7).
 // All money is in whole cents (integers), so there are no floating-point rounding errors.
 
 /** Default daily limit: 5,000.00 EUR in cents (REQ-TL-5). */
 export const DEFAULT_DAILY_LIMIT_CENTS = 500_000;
 
+/** The most one transfer may be: 10,000.00 EUR in cents (REQ-TL-6). */
+export const MAX_TRANSFER_CENTS = 1_000_000;
+
 /** Why a transfer was rejected. */
-export type RejectionReason = 'LIMIT_EXCEEDED' | 'INVALID_AMOUNT';
+export type RejectionReason = 'LIMIT_EXCEEDED' | 'INVALID_AMOUNT' | 'AMOUNT_TOO_LARGE';
 
 /**
  * The decision for one transfer. Both outcomes say how much of today's limit is left (REQ-TL-4):
@@ -34,14 +37,14 @@ const isWholeCents = (value: number): boolean => Number.isSafeInteger(value) && 
  * See requirements/daily-transfer-limit.md.
  *
  * Throws RangeError when the caller passes an invalid limit or day total:
- * that is a bug in the caller, not a customer decision.
+ * that is a bug in the caller, not a customer decision (REQ-TL-7).
  */
 export function decideTransfer({
   amountCents,
   sentTodayCents,
   dailyLimitCents = DEFAULT_DAILY_LIMIT_CENTS,
 }: TransferRequest): TransferDecision {
-  // 1. Check the inputs that come from our own system. Bad values here are bugs, so we throw.
+  // 1. Check the inputs that come from our own system. Bad values here are bugs, so we throw (REQ-TL-7).
   if (!isWholeCents(dailyLimitCents)) {
     throw new RangeError('dailyLimitCents must be a whole number of cents, zero or more');
   }
@@ -54,8 +57,14 @@ export function decideTransfer({
   const remainingTodayCents = Math.max(0, dailyLimitCents - sentTodayCents);
 
   // 3. The amount comes from the customer, so a bad amount is a rejection, not an error (REQ-TL-3).
-  if (!isWholeCents(amountCents) || amountCents === 0) {
+  //    Any whole number counts here, even one too large to count exactly: REQ-TL-6 rejects those next.
+  if (!Number.isInteger(amountCents) || amountCents <= 0) {
     return { status: 'rejected', reason: 'INVALID_AMOUNT', remainingTodayCents };
+  }
+
+  // 3b. One transfer is at most 10,000.00 EUR, whatever the daily limit (REQ-TL-6).
+  if (amountCents > MAX_TRANSFER_CENTS) {
+    return { status: 'rejected', reason: 'AMOUNT_TOO_LARGE', remainingTodayCents };
   }
 
   // 4. Approve when the day's total stays within the limit. "<=" because reaching the

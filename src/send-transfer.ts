@@ -2,7 +2,7 @@
 // the decision comes from decideTransfer, and the answer is worded for the customer.
 import type { DayLedger } from './day-ledger.ts';
 import { formatEuros, parseEuros } from './euros.ts';
-import { decideTransfer, type TransferDecision } from './transfer-limit.ts';
+import { decideTransfer, MAX_TRANSFER_CENTS, type TransferDecision } from './transfer-limit.ts';
 
 export type SendResult = TransferDecision & {
   /** What the page shows the customer. */
@@ -30,5 +30,6 @@ export function leftToday(ledger: DayLedger, customer: string): string {
 function messageFor(decision: TransferDecision, amountCents: number, leftToday: string): string {
   if (decision.status === 'approved') return `Sent ${formatEuros(amountCents)}. You can send ${leftToday} more today.`;
   if (decision.reason === 'LIMIT_EXCEEDED') return `Not sent: this would go over your daily limit. You can send ${leftToday} more today.`;
+  if (decision.reason === 'AMOUNT_TOO_LARGE') return `Not sent: the most you can send in one transfer is ${formatEuros(MAX_TRANSFER_CENTS)}.`;
   return 'Not sent: enter an amount in euros, like 25.00.';
 }

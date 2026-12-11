@@ -15,3 +15,6 @@ risks:
   - id: RISK-TL-REMAINING
     description: The customer is shown a wrong or negative remaining limit.
     requirement: REQ-TL-4
+  - id: RISK-TL-MAX
+    description: A single transfer over 10,000.00 EUR is approved, or the customer is told the wrong reason.
+    requirement: REQ-TL-6
