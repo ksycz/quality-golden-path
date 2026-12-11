@@ -74,7 +74,7 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run e2e` | End-to-end tests: Playwright drives the transfer page in Chromium through a customer's day. Shows SKIP if Chromium isn't installed (`npx playwright install chromium`); CI always runs them | ~5 s |
 | `npm run typecheck` | Checks TypeScript types without building anything | ~1 s |
 | `npm run lint` | ESLint: likely bugs and unused code | ~1 s |
-| `npm run check:risks` | Fails if a risk in `risks.yml` has no test naming it | <1 s |
+| `npm run check:risks` | Fails if a risk in `risks.yml` has no `describe` naming the risk and its requirement ID | <1 s |
 | `npm run check:names` | Fails if a word from the hashed deny list appears in any file | <1 s |
 | `npm run check:data` | Fails on real-looking card numbers or IBANs | <1 s |
 | `npm run check:secrets` | Runs gitleaks for tokens, keys and passwords before you push. Shows SKIP if gitleaks isn't installed (`brew install gitleaks`); CI always scans | <1 s |
@@ -101,7 +101,7 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 |---|---|
 | Which gates apply | Code or docs-only, from the changed files |
 | Cheap checks | PR title and description, names, size, secrets. Runs on every PR, docs included |
-| Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a test, no real payment data |
+| Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a `describe` naming it and its requirement, no real payment data |
 | Stage 2 · Evidence | Mutation testing on changed code; Tier 1 needs 80% |
 | Stage 3 · Smoke | The real service starts and answers |
 | Stage 4 · End to end | A customer's day on the transfer page |
