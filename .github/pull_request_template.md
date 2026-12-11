@@ -19,7 +19,7 @@ npm ci          # install exact dependency versions
 npm run gates   # run every gate CI runs, including mutation testing
 ```
 
-<!-- Add the exact steps a reviewer can run to see this change work. -->
+<!-- Add the exact steps a reviewer can run to see this change work. Explored it by hand beyond the tests? Say what you tried and what you found. -->
 
 ## Not tested, and why
 
