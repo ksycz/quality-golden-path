@@ -1,5 +1,6 @@
 # Quality gates for every pull request and every push to main.
-# Order: work out which gates apply → Stage 0 (PR checks) → Stage 1 (fast) → Stages 2 (mutation), 3 (smoke) and 4 (e2e) side by side
+# Order: Stage 0 (PR checks) runs at once, beside the rest. Work out which gates apply → Stage 1 (fast)
+# → Stages 2 (mutation), 3 (smoke) and 4 (e2e) side by side
 # → one final "gate" result.
 # Only "gate" is a required check on main, so one name covers every job that applies to the change.
 name: Quality gates

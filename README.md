@@ -100,7 +100,7 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 | Job | What it checks |
 |---|---|
 | Which gates apply | Code or docs-only, from the changed files |
-| Stage 0 · PR checks | PR title and description, names, size, tests kept, new packages, secrets. Runs on every PR, docs included, before anything is installed |
+| Stage 0 · PR checks | PR title and description, names, size, tests kept, new packages, secrets. Runs on every PR, docs included. It installs nothing and needs no other job, so it runs beside Stage 1, not before it |
 | Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a test, no real payment data |
 | Stage 2 · Evidence | Mutation testing on changed code; Tier 1 needs 80% |
 | Stage 3 · Smoke | The real service starts and answers |
