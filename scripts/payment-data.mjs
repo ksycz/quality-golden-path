@@ -32,9 +32,24 @@ const isIban = (iban) => {
   return lengthOk && mod97(iban) === 1;
 };
 
+// Payment providers' documented test values: they look real but move no money, so they are not flagged.
+// Keep this list short, and copy each value exactly from the provider's docs.
+// Stripe test cards, "Simulate a payment by card brand": https://docs.stripe.com/testing#cards
+// Stripe SEPA Direct Debit test IBANs: https://docs.stripe.com/testing?payment-method=sepa-direct-debit#non-card-payments
+const PROVIDER_TEST_VALUES = new Set([
+  '4242424242424242', // Stripe: Visa
+  '4000056655665556', // Stripe: Visa (debit)
+  '5555555555554444', // Stripe: Mastercard
+  '378282246310005', // Stripe: American Express
+  'DE89370400440532013000', // Stripe: SEPA Direct Debit, Germany, succeeds
+  'DE62370400440532013001', // Stripe: SEPA Direct Debit, Germany, fails
+  'NL39RABO0300065264', // Stripe: SEPA Direct Debit, Netherlands, succeeds
+  'AT611904300234573201', // Stripe: SEPA Direct Debit, Austria, succeeds
+]);
+
 /**
  * Every real-looking card number and IBAN in `text`, with its line number (counted from 1),
- * in the order they appear. Each finding's `kind` is 'card-like number' or 'IBAN-like string'.
+ * in the order they appear, leaving out payment providers' documented test values. Each finding's `kind` is 'card-like number' or 'IBAN-like string'.
  */
 export function findPaymentData(text) {
   const findings = [];
@@ -48,7 +63,7 @@ export function findPaymentData(text) {
       const groups = m[0].toUpperCase().split(' ');
       const last = groups.findIndex((_, n) => isIban(groups.slice(0, n + 1).join('')));
       if (last === -1) continue;
-      ibans++;
+      if (!PROVIDER_TEST_VALUES.has(groups.slice(0, last + 1).join(''))) ibans++;
       const length = groups.slice(0, last + 1).join(' ').length;
       rest = rest.slice(0, m.index) + '_'.repeat(length) + rest.slice(m.index + length);
     }
@@ -56,7 +71,7 @@ export function findPaymentData(text) {
     // No digit right before or after, so a card stuck to letters (pan_4…) is found, but digits inside a longer number aren't.
     for (const m of rest.matchAll(/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g)) {
       const digits = m[0].replace(/\D/g, '');
-      if (luhn(digits) && !/^0+$/.test(digits)) findings.push({ line: i + 1, kind: 'card-like number' });
+      if (luhn(digits) && !/^0+$/.test(digits) && !PROVIDER_TEST_VALUES.has(digits)) findings.push({ line: i + 1, kind: 'card-like number' });
     }
     for (let n = 0; n < ibans; n++) findings.push({ line: i + 1, kind: 'IBAN-like string' });
   });

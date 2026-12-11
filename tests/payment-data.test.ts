@@ -97,3 +97,39 @@ describe('Payment data rules: IBAN-shaped strings that are not IBANs are left al
     expect(iban(ibanOf(country, '1'.repeat(length - 3)))).toEqual([]);
   });
 });
+
+// Payment providers' documented test values, copied from the provider's docs, not from the scanner.
+// Stripe test cards: https://docs.stripe.com/testing#cards
+const STRIPE_CARDS = ['4242424242424242', '4000056655665556', '5555555555554444', '378282246310005'];
+// Stripe SEPA Direct Debit test IBANs: https://docs.stripe.com/testing?payment-method=sepa-direct-debit#non-card-payments
+const STRIPE_IBANS = ['DE89370400440532013000', 'DE62370400440532013001', 'NL39RABO0300065264', 'AT611904300234573201'];
+
+describe('Payment data rules: payment providers\' documented test values are allowed', () => {
+  it('builds card numbers and IBANs the way the providers do', () => {
+    // Stripe's test values are valid card numbers and IBANs, so they check the builders this suite relies on.
+    expect(withCheckDigit(STRIPE_CARDS[0]!.slice(0, -1))).toBe(STRIPE_CARDS[0]);
+    expect(ibanOf('DE', STRIPE_IBANS[0]!.slice(4))).toBe(STRIPE_IBANS[0]);
+  });
+
+  it.each([
+    ...STRIPE_CARDS.flatMap((value) => [value, grouped(value), grouped(value, '-')]),
+    ...STRIPE_IBANS.flatMap((value) => [value, grouped(value), value.toLowerCase()]),
+  ])('ignores Stripe test value %s', (value) => {
+    expect(findPaymentData(`Use ${value} in test mode.`)).toEqual([]);
+  });
+
+  it('still finds a real-looking value next to a test value', () => {
+    expect(findPaymentData(`${STRIPE_CARDS[0]} ${STRIPE_IBANS[0]} ${CARD}\n${IBAN} ${STRIPE_IBANS[1]}`)).toEqual([
+      { line: 1, kind: 'card-like number' },
+      { line: 2, kind: 'IBAN-like string' },
+    ]);
+  });
+
+  // Built at run time from the test values, so this file holds no other value that passes the checks.
+  it.each([
+    ['a card number one digit away from a test card', withCheckDigit(STRIPE_CARDS[0]!.slice(0, -2) + '5')],
+    ['an IBAN one digit away from a test IBAN', ibanOf('DE', STRIPE_IBANS[0]!.slice(4, -1) + '9')],
+  ])('still finds %s', (_, value) => {
+    expect(findPaymentData(value)).toHaveLength(1);
+  });
+});

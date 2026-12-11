@@ -61,6 +61,8 @@ describe('Payment data scan: ordinary numbers and text pass', () => {
     ['all zeros', '0'.repeat(16)],
     ['an IBAN-shaped string with wrong check digits', breakCheckDigit(IBAN)],
     ['a too-short IBAN shape', IBAN.slice(0, 14)],
+    // Documented test values, https://docs.stripe.com/testing#cards and ?payment-method=sepa-direct-debit
+    ["Stripe's test Visa card and test German IBAN", 'card 4242 4242 4242 4242, iban DE89 3704 0044 0532 0130 00'],
   ])('passes %s', (_, text) => {
     repo = scratchRepo({ 'src/values.ts': `${text}\n` });
     expect(scan()).toMatchObject({ code: 0, output: expect.stringContaining('No real-looking payment data') });
