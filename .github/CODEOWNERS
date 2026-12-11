@@ -7,3 +7,5 @@
 /.github/             @ksycz
 /AGENTS.md            @ksycz
 /CLAUDE.md            @ksycz
+# Requirements belong to the product owner; a change needs their review.
+/requirements/       @ksycz

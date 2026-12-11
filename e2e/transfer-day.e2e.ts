@@ -19,7 +19,7 @@ async function send(page: Page, amount: string) {
 const leftToday = (page: Page) => page.getByText('Left today');
 const answer = (page: Page) => page.getByRole('status');
 
-test('RISK-TL-BOUNDARY: two transfers that reach the limit exactly are both sent', async ({ page }) => {
+test('RISK-TL-BOUNDARY · REQ-TL-1: two transfers that reach the limit exactly are both sent', async ({ page }) => {
   await openTransferPage(page);
   await send(page, '3000');
   await expect(answer(page)).toHaveText('Sent €3,000.00. You can send €2,000.00 more today.');
@@ -28,7 +28,7 @@ test('RISK-TL-BOUNDARY: two transfers that reach the limit exactly are both sent
   await expect(leftToday(page)).toHaveText('Left today: €0.00');
 });
 
-test('RISK-TL-PARTIAL: one cent over is not sent, and the last cent can still go', async ({ page }) => {
+test('RISK-TL-PARTIAL · REQ-TL-2: one cent over is not sent, and the last cent can still go', async ({ page }) => {
   await openTransferPage(page);
   await send(page, '4999.99');
   await expect(leftToday(page)).toHaveText('Left today: €0.01');
@@ -41,7 +41,7 @@ test('RISK-TL-PARTIAL: one cent over is not sent, and the last cent can still go
 
 // One test per typed amount, so each one passes or fails on its own.
 for (const typed of ['0', '-5', '12.345']) {
-  test(`RISK-TL-INVALID: "${typed}" is not sent, and the typed text stays to fix`, async ({ page }) => {
+  test(`RISK-TL-INVALID · REQ-TL-3: "${typed}" is not sent, and the typed text stays to fix`, async ({ page }) => {
     await openTransferPage(page);
     await send(page, typed);
     await expect(answer(page)).toHaveText('Not sent: enter an amount in euros, like 25.00.');
@@ -50,7 +50,7 @@ for (const typed of ['0', '-5', '12.345']) {
   });
 }
 
-test('RISK-TL-REMAINING: what is left today is still right after reloading the page', async ({ page }) => {
+test('RISK-TL-REMAINING · REQ-TL-4: what is left today is still right after reloading the page', async ({ page }) => {
   await openTransferPage(page);
   await send(page, '1250.50');
   await expect(answer(page)).toHaveText('Sent €1,250.50. You can send €3,749.50 more today.');
