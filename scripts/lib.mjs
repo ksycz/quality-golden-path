@@ -71,7 +71,7 @@ const NEVER_MINOR = [/^requirements\//, /^AGENTS\.md$/, /^CLAUDE\.md$/, /^\.clau
 // Files that are documentation, as long as they are not on the list above.
 const DOCS = [/\.md$/, /^docs\//, /^LICENSE$/];
 
-/** True when `file` is documentation, so changing it alone needs only the cheap checks. */
+/** True when `file` is documentation, so changing it alone needs only Stage 0, the PR checks. */
 export const isDocs = (file) => DOCS.some((re) => re.test(file)) && !NEVER_MINOR.some((re) => re.test(file));
 
 /**

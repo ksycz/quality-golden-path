@@ -95,12 +95,12 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 
 ## Quality gates in CI
 
-`.github/workflows/quality.yml` runs on every pull request. It first decides from the **changed files** (never the PR title) whether the change is docs-only; docs-only changes run only the cheap checks. One final job, `gate`, is the single required check on `main`. The ruleset also requires a PR to be up to date with `main` before it merges, so `gate` has passed on the code that lands.
+`.github/workflows/quality.yml` runs on every pull request. It first decides from the **changed files** (never the PR title) whether the change is docs-only; docs-only changes run only Stage 0, the PR checks. One final job, `gate`, is the single required check on `main`. The ruleset also requires a PR to be up to date with `main` before it merges, so `gate` has passed on the code that lands.
 
 | Job | What it checks |
 |---|---|
 | Which gates apply | Code or docs-only, from the changed files |
-| Cheap checks | PR title and description, names, size, secrets. Runs on every PR, docs included |
+| Stage 0 · PR checks | PR title and description, names, size, tests kept, new packages, secrets. Runs on every PR, docs included. It installs nothing and needs no other job, so it runs beside Stage 1, not before it |
 | Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a `describe` naming it and its requirement, no real payment data |
 | Stage 2 · Evidence | Mutation testing on changed code; Tier 1 needs 80% |
 | Stage 3 · Smoke | The real service starts and answers |

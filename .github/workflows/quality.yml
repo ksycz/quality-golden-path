@@ -1,5 +1,6 @@
 # Quality gates for every pull request and every push to main.
-# Order: work out which gates apply → cheap checks → Stage 1 (fast) → Stages 2 (mutation), 3 (smoke) and 4 (e2e) side by side
+# Order: Stage 0 (PR checks) runs at once, beside the rest. Work out which gates apply → Stage 1 (fast)
+# → Stages 2 (mutation), 3 (smoke) and 4 (e2e) side by side
 # → one final "gate" result.
 # Only "gate" is a required check on main, so one name covers every job that applies to the change.
 name: Quality gates
@@ -51,7 +52,7 @@ jobs:
 
   # Checks that cost seconds, so they run on every change, docs included.
   cheap:
-    name: "Cheap checks · PR title and description, names, size, tests kept, new packages, secrets"
+    name: "Stage 0 · PR checks · PR title and description, names, size, tests kept, new packages, secrets"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -263,7 +264,7 @@ jobs:
             echo "| Stage | What it checks | Result | Detail |"
             echo "|---|---|---|---|"
             echo "| Which gates apply | Code or docs-only, from the changed files (never the PR title) | $(badge "$CHANGES") | $([ "$CODE" = "true" ] && echo "code change: every gate runs" || echo "docs only: heavy gates skipped") |"
-            echo "| Cheap checks | PR title and description, name guard, PR size, no tests removed, new packages exist and are named, secret scan | $(badge "$CHEAP") | |"
+            echo "| Stage 0 · PR checks | PR title and description, name guard, PR size, no tests removed, new packages exist and are named, secret scan | $(badge "$CHEAP") | |"
             echo "| Stage 1 · Fast | Lint, types, tests, every risk has a test, no real payment data | $(badge "$FAST") | ${TESTS:+tests $TESTS}${RISKS:+ · $RISKS} |"
             echo "| Stage 2 · Evidence | Mutation score on changed code, 80% needed | $(badge "$EVIDENCE") | $MUTATION |"
             echo "| Stage 3 · Smoke | The real service starts and answers | $(badge "$SMOKE") | ${SMOKE_TESTS} |"
