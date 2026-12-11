@@ -13,7 +13,7 @@ All amounts are whole **cents** (integers). There are no fractions of a cent.
 |---|---|
 | **REQ-TL-1** | A transfer is approved when the customer's total sent today **plus** the new amount is **less than or equal to** the daily limit. Reaching the limit exactly is allowed. |
 | **REQ-TL-2** | A transfer that would take the day's total **over** the limit is rejected **entirely**, with reason `LIMIT_EXCEEDED`. There are no partial transfers. |
-| **REQ-TL-3** | The amount must be a positive whole number of cents. Anything else (zero, negative, fractional, not a number) is rejected with reason `INVALID_AMOUNT`. |
+| **REQ-TL-3** | The amount must be a positive whole number of cents. Anything else (zero, negative, fractional, not a number) is rejected with reason `INVALID_AMOUNT`. This check comes first: an invalid amount is rejected with `INVALID_AMOUNT` even when it would also go over the limit. |
 | **REQ-TL-4** | Every decision tells the customer how much of today's limit is left: after the transfer if approved, unchanged if rejected. It is never negative. |
 | **REQ-TL-5** | The default daily limit is **5,000.00 EUR** (500,000 cents). A customer can have a different limit; a limit is a whole number of cents, zero or more. |
 
@@ -26,6 +26,7 @@ All amounts are whole **cents** (integers). There are no fractions of a cent.
 | 4,999.99 | 0.01 | 5,000.00 | approved | 0.00 |
 | 4,999.99 | 0.02 | 5,000.00 | rejected `LIMIT_EXCEEDED` | 0.01 |
 | 1,000.00 | 0.00 | 5,000.00 | rejected `INVALID_AMOUNT` | 4,000.00 |
+| 5,000.00 | -1.00 | 5,000.00 | rejected `INVALID_AMOUNT` | 0.00 |
 
 ## Out of scope
 

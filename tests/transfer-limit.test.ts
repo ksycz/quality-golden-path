@@ -47,6 +47,12 @@ describe('RISK-TL-INVALID · REQ-TL-3: only a positive whole number of cents is 
 
     expect(decision).toEqual({ status: 'rejected', reason: 'INVALID_AMOUNT', remainingTodayCents: eur(4000) });
   });
+
+  it('gives INVALID_AMOUNT, not LIMIT_EXCEEDED, for an invalid amount when nothing is left today', () => {
+    const decision = decideTransfer({ sentTodayCents: eur(5000), amountCents: eur(-1) });
+
+    expect(decision).toEqual({ status: 'rejected', reason: 'INVALID_AMOUNT', remainingTodayCents: 0 });
+  });
 });
 
 describe('RISK-TL-REMAINING · REQ-TL-4: what is left is never negative', () => {
