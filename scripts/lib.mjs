@@ -66,6 +66,20 @@ export const SKIP_CODE = 78;
 // Exit code a check uses for a warning: shown as WARN in the report, and it doesn't fail the run.
 export const WARN_CODE = 79;
 
+// Markdown that is behaviour or policy, not documentation: a change here always runs every gate.
+const NEVER_MINOR = [/^requirements\//, /^AGENTS\.md$/, /^CLAUDE\.md$/, /^\.claude\//, /^\.github\//];
+// Files that are documentation, as long as they are not on the list above.
+const DOCS = [/\.md$/, /^docs\//, /^LICENSE$/];
+
+/** True when `file` is documentation, so changing it alone needs only Stage 0, the PR checks. */
+export const isDocs = (file) => DOCS.some((re) => re.test(file)) && !NEVER_MINOR.some((re) => re.test(file));
+
+/**
+ * True when the change needs every gate: some changed file is not documentation.
+ * No changed files at all (e.g. a push to main) counts as code too, to be safe.
+ */
+export const isCodeChange = (files) => files.length === 0 || !files.every(isDocs);
+
 // Changed files including work not committed yet: edits since this branch left the base, plus new
 // files git doesn't track yet. Locally that is what you are about to push; in CI it equals changedFiles().
 export function changedFilesWithLocal(base = process.env.BASE_REF ?? 'origin/main') {

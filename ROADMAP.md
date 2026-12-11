@@ -30,7 +30,7 @@ In the order it landed.
 | 18 | ci: PR description check | Cheap checks fail a PR whose description skips the template's sections, or whose "How to test locally" has only the default commands |
 | 19 | feat: dashboard metrics | The four headline metrics and the good-or-lucky boxes, computed from 12 weeks of synthetic data, with tests |
 | 20 | feat: dashboard page | One static page from `npm run dashboard`: 4-week trends with counts, "What isn't working", good or lucky, diagnostics |
-| 21 | ci: dashboard on GitHub Pages | Published after every merge to main that touches it: https://ksycz.github.io/quality-golden-path/ |
+| 21 | ci: dashboard on GitHub Pages | Published after the gate passes on main: https://ksycz.github.io/quality-golden-path/ |
 | 22 | feat: dashboard metrics as JSON | `npm run dashboard` also writes `metrics.json`, the page's numbers for other tools, computed by the same functions |
 | 23 | feat: Risk Coverage from a real run | `npm run risk-coverage` reads `risks.yml` and the mutation report: a risk counts when the suite catches 80% or more of the mutants in the code its tests run |
 | 24 | docs: README starts with the demo | The README opens with pull request 9 and says what is built and what is only described |

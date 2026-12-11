@@ -12,7 +12,7 @@ Requirements live in `requirements/`. Risks live in `risks.yml`, each linked to 
 2. **Write the tests first**, from the requirement, and watch them go **red**. Before writing or reviewing any test, read `.claude/skills/writing-tests/SKILL.md`.
 3. **Implement** until the tests go green.
 4. **Run the local gates**: `npm run gates` runs everything CI runs, including mutation testing on the code you changed (committed or not). The README's Commands table explains each step.
-5. **Open a pull request** using `.github/pull_request_template.md`. Under "How to test locally", give the exact steps that show this change working, and run them first. A check fails the PR without them.
+5. **Open a pull request** using `.github/pull_request_template.md`. Under "How to test locally", give the exact steps that show this change working, and run them first. On a code change, also fill in the requirement, risks touched and test intent under "Tier 1 only". A check fails the PR without them.
 
 Done means: every gate is green locally, and every risk your change touches has a test whose `describe` names its risk ID and requirement ID.
 
@@ -23,6 +23,9 @@ Done means: every gate is green locally, and every risk your change touches has 
 - Money rules get boundary tests (exactly at the limit, one cent over, one cent under) and at least one property-based test (fast-check).
 - Amounts are whole cents. Test amounts read in euros through `eur()` in `tests/money.ts`.
 - Test data is synthetic. Secrets stay out of the repo, fixtures included.
+- The change is also explored by hand, beyond what the tests script: the PR says under "How to test locally" what was tried and what it found.
+- Non-functional checks are added where the risk calls for them: for example security for input from customers, accessibility for a page customers use, response time for an API under load.
+- What was not tested, and why, is written in the PR under "Not tested, and why" ("Nothing" is an answer), so the risks left open are visible to the reviewer.
 
 ## Guardrails
 

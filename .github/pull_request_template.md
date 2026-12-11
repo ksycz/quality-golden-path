@@ -6,6 +6,8 @@
 
 ## Tier 1 only
 
+<!-- Required when the change touches code. Each line needs an answer; "None: <why>" counts. Docs-only changes may delete this section. -->
+
 - **Requirement:** <!-- e.g. REQ-TL-1, link to requirements/… -->
 - **Risks touched:** <!-- e.g. RISK-TL-BOUNDARY -->
 - **Test intent:** <!-- In plain words: which behaviour the new tests prove, and how they would fail. -->
@@ -17,7 +19,11 @@ npm ci          # install exact dependency versions
 npm run gates   # run every gate CI runs, including mutation testing
 ```
 
-<!-- Add the exact steps a reviewer can run to see this change work. -->
+<!-- Add the exact steps a reviewer can run to see this change work. Explored it by hand beyond the tests? Say what you tried and what you found. -->
+
+## Not tested, and why
+
+<!-- What this change leaves untested, by tests or by hand, and why: a risk you accept, a check that needs a tool we don't have. Nothing left out? Write "Nothing". -->
 
 ## Checklist
 

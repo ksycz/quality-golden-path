@@ -1,13 +1,16 @@
 # Publishes the dashboard to GitHub Pages: https://ksycz.github.io/quality-golden-path/
-# Runs after a merge to main that touches the dashboard, or by hand from the Actions tab.
-# Main only accepts merges that passed "gate · can this PR merge?", so what gets published already passed every gate.
+# Runs after the "Quality gates" workflow passes on a push to main, or by hand from the Actions tab.
+# It publishes the exact commit that passed, so what gets published passed every gate on main.
+# workflow_run has no paths filter, so every merge that passes the gate republishes the dashboard.
+# GitHub only starts it from this file as it is on main (the default branch).
 name: Dashboard on GitHub Pages
 run-name: Publish the dashboard
 
 on:
-  push:
+  workflow_run:
+    workflows: [Quality gates]
     branches: [main]
-    paths: ['dashboard/**', 'src/dashboard-metrics.ts', '.github/workflows/pages.yml']
+    types: [completed]
   workflow_dispatch:
 
 # Read-only by default; only the deploy job may write to Pages.
@@ -26,10 +29,15 @@ defaults:
 jobs:
   build:
     name: "Build · site/index.html from dashboard/data.json"
+    # workflow_run starts this whatever the gate's result was: publish only after a passing run on a push to main.
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
+        # The commit the gate passed on; by hand, the tip of the branch it was started from.
+        with: { ref: "${{ github.event.workflow_run.head_sha || github.sha }}", persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version-file: .nvmrc, cache: npm }
       - name: Install exact dependencies

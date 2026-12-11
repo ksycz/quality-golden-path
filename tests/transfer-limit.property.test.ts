@@ -13,28 +13,30 @@ const anyCents = fc.integer({ min: 0, max: 10_000_000 });
 const anyAmount = fc.integer({ min: 1, max: 10_000_000 });
 
 describe('rules that hold for any amounts', () => {
-  it('RISK-TL-BOUNDARY · REQ-TL-1/2: a transfer is approved exactly when the day total stays within the limit', () => {
-    fc.assert(
-      fc.property(anyAmount, anyCents, anyCents, (amountCents, sentTodayCents, dailyLimitCents) => {
-        const decision = decideTransfer({ amountCents, sentTodayCents, dailyLimitCents });
+  describe('RISK-TL-BOUNDARY · REQ-TL-1: reaching the limit exactly is allowed, one cent more is not', () => {
+    it('RISK-TL-BOUNDARY · REQ-TL-1/2: a transfer is approved exactly when the day total stays within the limit', () => {
+      fc.assert(
+        fc.property(anyAmount, anyCents, anyCents, (amountCents, sentTodayCents, dailyLimitCents) => {
+          const decision = decideTransfer({ amountCents, sentTodayCents, dailyLimitCents });
 
-        const staysWithinLimit = sentTodayCents + amountCents <= dailyLimitCents;
-        expect(decision.status).toBe(staysWithinLimit ? 'approved' : 'rejected');
-      }),
-    );
-  });
+          const staysWithinLimit = sentTodayCents + amountCents <= dailyLimitCents;
+          expect(decision.status).toBe(staysWithinLimit ? 'approved' : 'rejected');
+        }),
+      );
+    });
 
-  // Random amounts almost never add up to exactly the limit, so the rule above rarely meets its boundary.
-  // This one builds the boundary on purpose: send exactly what is left, then one cent more.
-  it('RISK-TL-BOUNDARY · REQ-TL-1/2: exactly what is left today is approved, and one cent more is rejected', () => {
-    fc.assert(
-      fc.property(anyCents, anyAmount, (sentTodayCents, leftCents) => {
-        const dailyLimitCents = sentTodayCents + leftCents;
+    // Random amounts almost never add up to exactly the limit, so the rule above rarely meets its boundary.
+    // This one builds the boundary on purpose: send exactly what is left, then one cent more.
+    it('RISK-TL-BOUNDARY · REQ-TL-1/2: exactly what is left today is approved, and one cent more is rejected', () => {
+      fc.assert(
+        fc.property(anyCents, anyAmount, (sentTodayCents, leftCents) => {
+          const dailyLimitCents = sentTodayCents + leftCents;
 
-        expect(decideTransfer({ amountCents: leftCents, sentTodayCents, dailyLimitCents }).status).toBe('approved');
-        expect(decideTransfer({ amountCents: leftCents + 1, sentTodayCents, dailyLimitCents }).status).toBe('rejected');
-      }),
-    );
+          expect(decideTransfer({ amountCents: leftCents, sentTodayCents, dailyLimitCents }).status).toBe('approved');
+          expect(decideTransfer({ amountCents: leftCents + 1, sentTodayCents, dailyLimitCents }).status).toBe('rejected');
+        }),
+      );
+    });
   });
 
   it('RISK-TL-PARTIAL · REQ-TL-2/4: what is left goes down by exactly the amount sent, or not at all if rejected', () => {

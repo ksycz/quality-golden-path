@@ -51,7 +51,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 | `AGENTS.md` | **The Guide**: the rules every coding agent (and person) follows here |
 | `CLAUDE.md` | Imports `AGENTS.md`, plus Claude Code specifics. One Guide, many agents |
 | `.claude/skills/writing-tests/` | A skill: how to write a test from the requirement, with a bad and a good example |
-| `.github/pull_request_template.md` | Requirement, risks touched and test intent for Tier 1; "How to test locally" on every PR |
+| `.github/pull_request_template.md` | Requirement, risks touched and test intent on every code change; "How to test locally" and "Not tested, and why" on every PR |
 | `smoke/`, `e2e/` | Playwright: API smoke tests against the running service, and a customer's day on the transfer page in Chromium |
 | `dashboard/` | Builds the dashboard page from synthetic data in `dashboard/data.json` |
 | `ROADMAP.md` | What is done, what comes next and what is left out on purpose |
@@ -74,7 +74,7 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run e2e` | End-to-end tests: Playwright drives the transfer page in Chromium through a customer's day. Shows SKIP if Chromium isn't installed (`npx playwright install chromium`); CI always runs them | ~5 s |
 | `npm run typecheck` | Checks TypeScript types without building anything | ~1 s |
 | `npm run lint` | ESLint: likely bugs and unused code | ~1 s |
-| `npm run check:risks` | Fails if a risk in `risks.yml` has no test naming it | <1 s |
+| `npm run check:risks` | Fails if a risk in `risks.yml` has no `describe` naming the risk and its requirement ID | <1 s |
 | `npm run check:names` | Fails if a word from the hashed deny list appears in any file | <1 s |
 | `npm run check:data` | Fails on real-looking card numbers or IBANs | <1 s |
 | `npm run check:secrets` | Runs gitleaks for tokens, keys and passwords before you push. Shows SKIP if gitleaks isn't installed (`brew install gitleaks`); CI always scans | <1 s |
@@ -82,7 +82,7 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run check:tests` | Compares tests, `expect()` assertions and skipped tests with `origin/main`: fewer tests or assertions, or more skips, fail in CI unless the PR names who approved it | <1 s |
 | `npm run check:deps` | Every package added to `package.json` must exist on npm and be named in the PR with a reason | ~1 s |
 | `npm run check:title -- "feat: x"` | Checks a PR title against Conventional Commits | <1 s |
-| `npm run check:description -- body.md` | Checks a PR description against the PR template | <1 s |
+| `npm run check:description -- body.md` | Checks a PR description against the PR template: every section filled in, "How to test locally" with this change's own steps, and on a code change the Tier 1 requirement, risks touched and test intent; on every PR what was not tested, and why | <1 s |
 | `npm run mutation` | Mutation testing on all code; report in `reports/mutation/index.html` | ~5 s here |
 | `npm run mutation:changed` | Mutation testing only on `src/` files changed vs `origin/main`, including uncommitted and new files. This is what `gates` and CI run | varies |
 | `npm run risk-coverage` | Tier 1 Risk Coverage from a full mutation run: per risk in `risks.yml`, the mutants in the code its tests run and how many the suite catches. A risk counts at 80% or more. Not a gate; the dashboard's numbers stay synthetic | ~25 s |
@@ -95,13 +95,13 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 
 ## Quality gates in CI
 
-`.github/workflows/quality.yml` runs on every pull request. It first decides from the **changed files** (never the PR title) whether the change is docs-only; docs-only changes run only Stage 0, the PR checks. One final job, `gate`, is the single required check on `main`.
+`.github/workflows/quality.yml` runs on every pull request. It first decides from the **changed files** (never the PR title) whether the change is docs-only; docs-only changes run only Stage 0, the PR checks. One final job, `gate`, is the single required check on `main`. The ruleset also requires a PR to be up to date with `main` before it merges, so `gate` has passed on the code that lands.
 
 | Job | What it checks |
 |---|---|
 | Which gates apply | Code or docs-only, from the changed files |
 | Stage 0 · PR checks | PR title and description, names, size, tests kept, new packages, secrets. Runs on every PR, docs included. It installs nothing and needs no other job, so it runs beside Stage 1, not before it |
-| Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a test, no real payment data |
+| Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a `describe` naming it and its requirement, no real payment data |
 | Stage 2 · Evidence | Mutation testing on changed code; Tier 1 needs 80% |
 | Stage 3 · Smoke | The real service starts and answers |
 | Stage 4 · End to end | A customer's day on the transfer page |
@@ -111,11 +111,11 @@ Stages 2 to 4 run in parallel after Stage 1. A full run takes about a minute.
 
 | Path | What it is |
 |---|---|
-| `quality.yml` | The Risk Tier, plus the mutation bar and PR size limits the gates read; owned by the QA Guild |
+| `quality.yml` | The mutation bar and PR size limits the gates read, plus the Risk Tier, risk check switch and waivers, which no gate reads yet; owned by the QA Guild |
 | `scripts/` | The gate scripts, each with a header saying what it checks |
 | `stryker.config.mjs` | Mutation testing settings; the 80% bar comes from `quality.yml` |
 | `.github/CODEOWNERS` | Who must approve changes to the quality configuration |
-| `.github/rulesets/main.json` | A reviewable copy of the team ruleset for `main` |
+| `.github/rulesets/main.json` | A reviewable copy of the team ruleset for `main`: one approval, `gate` required, and the PR up to date with `main` |
 | `.github/name-guard.sha256` | Hashes of words that must never appear in this repo |
 
 ## Built here, and only described
