@@ -11,7 +11,8 @@
     "noEmit": true,                     // check only, never write .js files
     "types": ["node"],                  // Node's types, for the server; nothing else global
     "allowImportingTsExtensions": true, // imports end in .ts, so Node can run the server without a build
-    "erasableSyntaxOnly": true          // only TypeScript that Node can strip: no enums or namespaces
+    "erasableSyntaxOnly": true,         // only TypeScript that Node can strip: no enums or namespaces
+    "allowJs": true                     // tests may import the gate scripts' .mjs helpers; the scripts themselves aren't type-checked
   },
   "include": ["src", "tests", "smoke", "e2e", "dashboard", ".claude/hooks", "playwright.config.ts"]
 }

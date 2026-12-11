@@ -1,6 +1,7 @@
 // Small helpers shared by the gate scripts in this folder.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { matchesGlob } from 'node:path';
 
 /** Runs a git command and returns its output as text, e.g. git('ls-files'). */
 export const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
@@ -24,6 +25,15 @@ export function trackedTextFiles() {
  */
 export function changedFiles(base = process.env.BASE_REF ?? 'origin/main') {
   return git('diff', '--name-only', `${base}...HEAD`).split('\n').filter(Boolean);
+}
+
+// The changed files the mutation gate should mutate, given Stryker's `mutate` patterns
+// (e.g. ['src/**/*.ts', '!src/server.ts']): files matching a pattern, minus those a "!" pattern excludes.
+export function filesToMutate(files, patterns) {
+  const include = patterns.filter((p) => !p.startsWith('!'));
+  const exclude = patterns.filter((p) => p.startsWith('!')).map((p) => p.slice(1));
+  const matches = (file, globs) => globs.some((glob) => matchesGlob(file, glob));
+  return files.filter((file) => matches(file, include) && !matches(file, exclude));
 }
 
 // Terminal colours (ANSI codes). Off when output goes to a file or NO_COLOR is set;
