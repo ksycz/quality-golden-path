@@ -95,7 +95,7 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 
 ## Quality gates in CI
 
-`.github/workflows/quality.yml` runs on every pull request. It first decides from the **changed files** (never the PR title) whether the change is docs-only; docs-only changes run only the cheap checks. One final job, `gate`, is the single required check on `main`.
+`.github/workflows/quality.yml` runs on every pull request. It first decides from the **changed files** (never the PR title) whether the change is docs-only; docs-only changes run only the cheap checks. One final job, `gate`, is the single required check on `main`. The ruleset also requires a PR to be up to date with `main` before it merges, so `gate` has passed on the code that lands.
 
 | Job | What it checks |
 |---|---|
@@ -115,7 +115,7 @@ Stages 2 to 4 run in parallel after Stage 1. A full run takes about a minute.
 | `scripts/` | The gate scripts, each with a header saying what it checks |
 | `stryker.config.mjs` | Mutation testing settings; the 80% bar comes from `quality.yml` |
 | `.github/CODEOWNERS` | Who must approve changes to the quality configuration |
-| `.github/rulesets/main.json` | A reviewable copy of the team ruleset for `main` |
+| `.github/rulesets/main.json` | A reviewable copy of the team ruleset for `main`: one approval, `gate` required, and the PR up to date with `main` |
 | `.github/name-guard.sha256` | Hashes of words that must never appear in this repo |
 
 ## Built here, and only described
