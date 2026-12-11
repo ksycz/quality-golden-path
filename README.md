@@ -111,7 +111,7 @@ Stages 2 to 4 run in parallel after Stage 1. A full run takes about a minute.
 
 | Path | What it is |
 |---|---|
-| `quality.yml` | The Risk Tier, plus the mutation bar and PR size limits the gates read; owned by the QA Guild |
+| `quality.yml` | The mutation bar and PR size limits the gates read, plus the Risk Tier, risk check switch and waivers, which no gate reads yet; owned by the QA Guild |
 | `scripts/` | The gate scripts, each with a header saying what it checks |
 | `stryker.config.mjs` | Mutation testing settings; the 80% bar comes from `quality.yml` |
 | `.github/CODEOWNERS` | Who must approve changes to the quality configuration |
