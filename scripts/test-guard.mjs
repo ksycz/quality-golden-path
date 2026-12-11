@@ -24,7 +24,63 @@ const ASSERTION = /\bexpect(?:\.soft)?\s*\(/g;
 // check's own tests) aren't a skipped test.
 const SKIPPED = /^\s*(?:(?:it|test|describe)\.(?:skip|only|todo|fixme)\b|(?:xit|xtest|xdescribe|fit|fdescribe)\s*\()/gm;
 
-const count = (text, re) => text.match(re)?.length ?? 0;
+// The source with comments blanked out, and the text inside strings, templates and regex literals too,
+// so only code is left. Same length and line breaks as the source, so a position in one is a position
+// in the other. A test commented out doesn't run, so it doesn't count.
+function codeOnly(src) {
+  const out = src.split('');
+  const blank = (from, to) => {
+    for (let k = from; k < to; k++) if (out[k] !== '\n') out[k] = ' ';
+  };
+  const open = []; // for each "${" inside a template: the brace depth that closes it
+  let depth = 0;
+  let i = 0;
+  let last = ''; // the last code character, to tell a regex literal from a division
+  // The text of a string, template or regex up to its closing character, or to "${" in a template.
+  const literal = (close) => {
+    const start = i;
+    while (i < src.length && src[i] !== close) {
+      if (src[i] === '\\') i++;
+      else if (close === '`' && src[i] === '$' && src[i + 1] === '{') {
+        blank(start, i);
+        i += 2;
+        open.push(++depth);
+        return;
+      } else if (close !== '`' && src[i] === '\n') break;
+      i++;
+    }
+    blank(start, i);
+    i++;
+  };
+  while (i < src.length) {
+    const ch = src[i];
+    const comment = ch === '/' && (src[i + 1] === '/' || src[i + 1] === '*');
+    if (comment) {
+      const end = src[i + 1] === '/' ? src.indexOf('\n', i) : src.indexOf('*/', i + 2) + 2;
+      const stop = end < i ? src.length : end;
+      blank(i, stop);
+      i = stop;
+    } else if (ch === "'" || ch === '"' || ch === '`' || (ch === '/' && /^$|[(,=:[!&|?{};+\-*%<>~^]/.test(last))) {
+      i++;
+      literal(ch);
+      last = ch;
+    } else if (ch === '}' && open.at(-1) === depth) {
+      open.pop();
+      depth--;
+      i++;
+      literal('`');
+      last = '`';
+    } else {
+      if (ch === '{') depth++;
+      if (ch === '}') depth--;
+      if (!/\s/.test(ch)) last = ch;
+      i++;
+    }
+  }
+  return out.join('');
+}
+
+const count = (text, re) => codeOnly(text).match(re)?.length ?? 0;
 const tally = (texts) => ({
   tests: texts.reduce((sum, t) => sum + count(t, TEST), 0),
   assertions: texts.reduce((sum, t) => sum + count(t, ASSERTION), 0),

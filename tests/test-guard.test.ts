@@ -88,6 +88,19 @@ describe('test guard: weakened without a named approval', () => {
   });
 });
 
+describe('test guard: a test commented out is removed', () => {
+  const REJECTS = MAIN['tests/limit.test.ts'].slice(MAIN['tests/limit.test.ts'].indexOf("it('rejects"));
+  it.each`
+    style                | wrap
+    ${'line comments'}   | ${(text: string) => text.replace(/^/gm, '// ')}
+    ${'a block comment'} | ${(text: string) => `/*\n${text}*/\n`}
+  `('fails when a test is hidden in $style', ({ wrap }) => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'tests/limit.test.ts': MAIN['tests/limit.test.ts'].replace(REJECTS, wrap(REJECTS)) });
+    expect(guard('No approval line here.')).toMatchObject({ code: 1 });
+  });
+});
+
 describe('test guard: weakened with a named approval', () => {
   it('passes with a warning that quotes the approval', () => {
     repo = scratchRepo(MAIN);
