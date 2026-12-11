@@ -3,11 +3,12 @@
 // Every card number and IBAN here is built while the test runs (tests/payment-values.ts).
 import { describe, expect, it } from 'vitest';
 import { findPaymentData } from '../scripts/payment-data.mjs';
-import { breakCheckDigit, grouped, withCheckDigit } from './payment-values';
+import { breakCheckDigit, grouped, ibanOf, withCheckDigit } from './payment-values';
 
 const CARD = withCheckDigit('4' + '0'.repeat(9) + '12345'); // 16 digits, passes Luhn
 /** A Luhn-valid number of `length` digits. */
 const cardOfLength = (length: number) => withCheckDigit('4' + '1'.repeat(length - 2));
+const iban = (text: string) => findPaymentData(text).filter((f) => f.kind === 'IBAN-like string');
 const card = (text: string) => findPaymentData(text).filter((f) => f.kind === 'card-like number');
 
 describe('Payment data rules: card numbers are found', () => {
@@ -39,5 +40,49 @@ describe('Payment data rules: numbers that are not card numbers are left alone',
     ['is an amount in cents', '499999'],
   ])('ignores a number that %s', (_, value) => {
     expect(card(value)).toEqual([]);
+  });
+});
+
+// IBAN rules: ISO 13616 check digits (MOD 97) and the length SWIFT's IBAN registry sets for each country.
+const IBAN = ibanOf('DE', '1'.repeat(18)); // Germany: 22 characters
+const LENGTHS: Array<[string, number]> = [['AT', 20], ['BE', 16], ['DE', 22], ['ES', 24], ['FR', 27], ['GB', 22], ['IT', 27], ['NL', 18]];
+
+describe('Payment data rules: IBANs with valid check digits are found', () => {
+  it.each([
+    ['plain', IBAN],
+    ['in groups of four with spaces', grouped(IBAN)],
+    ['in lower case', IBAN.toLowerCase()],
+    ['in lower case, in groups of four', grouped(IBAN.toLowerCase())],
+    ['in groups of four, followed by a word', `${grouped(IBAN)} today`],
+    ['in full groups of four, followed by a four-letter word', `${grouped(ibanOf('BE', '1'.repeat(12)))} also`],
+    ['stuck to a label', `iban_${IBAN}`],
+    ['from a country outside the length table', ibanOf('NO', '1'.repeat(11))],
+  ])('finds an IBAN written %s', (_, value) => {
+    expect(findPaymentData(`Pay to ${value}.`)).toEqual([{ line: 1, kind: 'IBAN-like string' }]);
+  });
+
+  it.each(LENGTHS)('finds an IBAN from %s at its registry length, %i characters', (country, length) => {
+    expect(iban(ibanOf(country, '1'.repeat(length - 4)))).toHaveLength(1);
+  });
+
+  it('finds every IBAN on a line', () => {
+    expect(iban(`${IBAN} and ${ibanOf('NL', '1'.repeat(14))}`)).toHaveLength(2);
+  });
+});
+
+describe('Payment data rules: IBAN-shaped strings that are not IBANs are left alone', () => {
+  it.each([
+    ['has wrong check digits', breakCheckDigit(IBAN)],
+    ['has check digits 00, which no IBAN has', `DE00${'X'.repeat(18)}`],
+    ['runs on into more letters', `${IBAN}X`],
+    ['is shorter than any IBAN, 14 characters', ibanOf('ZZ', '1'.repeat(10))],
+    ['is longer than any IBAN, 35 characters', ibanOf('ZZ', '1'.repeat(31))],
+  ])('ignores a string that %s', (_, value) => {
+    expect(iban(value)).toEqual([]);
+  });
+
+  it.each(LENGTHS)('ignores an IBAN from %s one character shorter or longer than %i', (country, length) => {
+    expect(iban(ibanOf(country, '1'.repeat(length - 5)))).toEqual([]);
+    expect(iban(ibanOf(country, '1'.repeat(length - 3)))).toEqual([]);
   });
 });

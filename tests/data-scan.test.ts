@@ -3,14 +3,14 @@
 // The card numbers and IBANs here are built while the test runs (tests/payment-values.ts), never written out
 // in this file, so the scan never finds them in this repo's own tests.
 import { afterEach, describe, expect, it } from 'vitest';
-import { breakCheckDigit, withCheckDigit } from './payment-values';
+import { breakCheckDigit, ibanOf, withCheckDigit } from './payment-values';
 import { scratchRepo, type ScratchRepo } from './scratch-repo';
 
 const CARD = withCheckDigit('4' + '0'.repeat(9) + '12345'); // 15 digits + check digit = 16, passes Luhn
 const SPACED = CARD.match(/.{4}/g)!.join(' '); // 4000 0000 0001 2345-style
 const DASHED = CARD.match(/.{4}/g)!.join('-');
 const SHORT = withCheckDigit('4' + '0'.repeat(9) + '1'); // 12 digits: too short to be a card
-const IBAN = ['DE', '00', 'X'.repeat(18)].join(''); // two letters, two digits, 18 letters
+const IBAN = ibanOf('DE', '1'.repeat(18)); // 22 characters with valid check digits, like a German IBAN
 
 let repo: ScratchRepo;
 const scan = () => repo.run('data-scan.mjs');
@@ -28,8 +28,12 @@ describe('Payment data scan: real-looking payment data fails', () => {
     expect(result.output).toContain('tests/fixture.ts:2 card-like number');
   });
 
-  it('fails on an IBAN, naming the file and line', () => {
-    repo = scratchRepo({ 'docs/example.md': `Pay to ${IBAN} today.\n` });
+  it.each([
+    ['an IBAN', IBAN],
+    // Banks print IBANs in lower case too, so a lower-case IBAN is just as real.
+    ['an IBAN in lower case', IBAN.toLowerCase()],
+  ])('fails on %s, naming the file and line', (_, iban) => {
+    repo = scratchRepo({ 'docs/example.md': `Pay to ${iban} today.\n` });
     const result = scan();
     expect(result.code).toBe(1);
     expect(result.output).toContain('docs/example.md:1 IBAN-like string');
@@ -55,7 +59,7 @@ describe('Payment data scan: ordinary numbers and text pass', () => {
     ['a 16-digit number that fails Luhn', breakCheckDigit(CARD)],
     ['a number too short to be a card, even if it passes Luhn', SHORT],
     ['all zeros', '0'.repeat(16)],
-    ['an IBAN-shaped string in lower case', IBAN.toLowerCase()],
+    ['an IBAN-shaped string with wrong check digits', breakCheckDigit(IBAN)],
     ['a too-short IBAN shape', IBAN.slice(0, 14)],
   ])('passes %s', (_, text) => {
     repo = scratchRepo({ 'src/values.ts': `${text}\n` });

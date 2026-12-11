@@ -16,3 +16,12 @@ export const breakCheckDigit = (value: string) => value.slice(0, -1) + String((N
 
 /** Writes a value in groups of four, the way people print card numbers and IBANs. */
 export const grouped = (value: string, separator = ' ') => value.match(/.{1,4}/g)!.join(separator);
+
+/**
+ * An IBAN for `country` and `bban` (the national account number), with the ISO 13616 check digits worked out
+ * the way the standard generates them: 98 minus the remainder mod 97 of the BBAN, country and "00", letters as 10 to 35.
+ */
+export const ibanOf = (country: string, bban: string) => {
+  const digits = [...bban + country + '00'].map((ch) => parseInt(ch, 36)).join('');
+  return country + String(98 - Number(BigInt(digits) % 97n)).padStart(2, '0') + bban;
+};
