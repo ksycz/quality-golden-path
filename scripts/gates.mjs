@@ -1,9 +1,9 @@
 // Runs every quality gate locally and prints one test-report summary.
 // Run: npm run gates
 //
-// Same gates as CI: Stage 1 (fast checks), then Stage 2 (mutation testing), Stage 3 (smoke tests)
-// and Stage 4 (end-to-end tests),
-// each only if the stages before it passed. Each gate's own output is hidden unless it fails,
+// Same gates as CI: Stage 0 (PR checks), which runs whatever else fails, then Stage 1 (fast checks),
+// then Stage 2 (mutation testing), Stage 3 (smoke tests) and Stage 4 (end-to-end tests),
+// each only if Stage 1 passed. Each gate's own output is hidden unless it fails,
 // so a green run is one short table and a red run shows exactly what broke.
 
 import { spawnSync } from 'node:child_process';
@@ -11,6 +11,19 @@ import { c, RESULT, SKIP_CODE, WARN_CODE } from './lib.mjs';
 
 // Each gate: the npm script to run, a readable name, and how to pull one key number from its output.
 const STAGES = [
+  {
+    // Runs on every PR in CI, docs-only included, beside Stage 1: a failure here doesn't stop the later stages.
+    name: 'Stage 0 · PR checks',
+    besideStage1: true,
+    gates: [
+      { script: 'check:names', label: 'Name guard' },
+      { script: 'check:data', label: 'No real payment data' },
+      { script: 'check:secrets', label: 'No tokens or keys (gitleaks)' },
+      { script: 'check:size', label: 'PR size', detail: RESULT.size },
+      { script: 'check:tests', label: 'No tests removed or skipped' },
+      { script: 'check:deps', label: 'New packages exist on npm' },
+    ],
+  },
   {
     name: 'Stage 1 · Fast',
     gates: [
@@ -24,12 +37,6 @@ const STAGES = [
         focus: /^\s*FAIL\s|AssertionError|^Expected|^Received/,
       },
       { script: 'check:risks', label: 'Risks have tests', detail: RESULT.risks },
-      { script: 'check:names', label: 'Name guard' },
-      { script: 'check:data', label: 'No real payment data' },
-      { script: 'check:secrets', label: 'No tokens or keys (gitleaks)' },
-      { script: 'check:size', label: 'PR size', detail: RESULT.size },
-      { script: 'check:tests', label: 'No tests removed or skipped' },
-      { script: 'check:deps', label: 'New packages exist on npm' },
     ],
   },
   {
@@ -80,6 +87,7 @@ console.log(`\n${c.bold('QUALITY GATES')}  ${c.dim('· Tier 1 · same checks as 
 let stageFailed = false;
 for (const stage of STAGES) {
   console.log(c.dim(`  ${stage.name}`));
+  const stageStart = results.length;
   for (const gate of stage.gates) {
     // A later stage only runs when the earlier one passed, as in CI.
     if (stageFailed) {
@@ -119,7 +127,7 @@ for (const stage of STAGES) {
       console.log(c.dim(`      │ Full output: npm run ${gate.script}`));
     }
   }
-  if (results.some((r) => r.status === 'FAIL')) stageFailed = true;
+  if (!stage.besideStage1 && results.slice(stageStart).some((r) => r.status === 'FAIL')) stageFailed = true;
   console.log('');
 }
 

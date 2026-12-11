@@ -2,6 +2,7 @@
 // Run against a throwaway repo, as CI runs it.
 // The card numbers and IBANs here are built while the test runs (tests/payment-values.ts), never written out
 // in this file, so the scan never finds them in this repo's own tests.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { breakCheckDigit, ibanOf, withCheckDigit } from './payment-values';
 import { scratchRepo, type ScratchRepo } from './scratch-repo';
@@ -76,5 +77,20 @@ describe('Payment data scan: ordinary numbers and text pass', () => {
   it('skips binary files', () => {
     repo = scratchRepo({ 'logo.bin': `\u0000${CARD}` });
     expect(scan().code).toBe(0);
+  });
+});
+
+describe('Payment data scan: runs on every pull request, docs-only included', () => {
+  // A Markdown file can hold an IBAN as easily as code can, and Stage 1 is skipped for docs-only changes.
+  const workflow = readFileSync(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8');
+  /** The text of one job in the workflow, from its key to the next job's. */
+  const job = (key: string) => workflow.split(/^ {2}(?=[\w-]+:\s*$)/m).find((text) => text.startsWith(`${key}:`)) ?? '';
+
+  it('runs in Stage 0, the PR checks, which install nothing and run on every PR', () => {
+    expect(job('cheap')).toMatch(/^\s+run: node scripts\/data-scan\.mjs$/m);
+  });
+
+  it('runs only once: Stage 1 no longer runs it', () => {
+    expect(job('fast')).not.toMatch(/check:data|data-scan/);
   });
 });
