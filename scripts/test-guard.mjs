@@ -37,7 +37,8 @@ const TAKES_ARG = new Set(['each', 'for', 'skipIf', 'runIf']);
 const TEST_CHAIN = new Set([...SKIP, ...TAKES_ARG, 'concurrent', 'sequential']);
 // The same switches as options, it('…', { skip: true }, fn), and a skip from inside the test, context.skip().
 const SKIP_OPTION = /\b(?:skip|only|todo|fails)\s*:\s*(?!false\b)/;
-const SKIP_INSIDE = /(?<![\w$.])(?!(?:it|test|describe|step)\b)[\w$]+\.skip\s*\(/g;
+// From inside a test: Vitest's context.skip() or a skip() taken from it, Playwright's testInfo.skip/fixme/fail().
+const SKIP_INSIDE = /(?<![\w$.])(?:(?!(?:it|test|describe|step|assert|expect)\b)[\w$]+\.(?:skip|fixme|fail)|skip)\s*\(/g;
 const X_OR_F = /^[xf]/;
 
 // The source with comments blanked out, and the text inside strings, templates and regex literals too,
@@ -199,9 +200,10 @@ function tally(files, read) {
 // Anything else (a variable, a regex, a function call) can't be read without running the config.
 function patterns(config, src, code, key, [from, to] = [0, code.length]) {
   const found = new RegExp(`(?<![\\w$.])${key}\\s*:\\s*`, 'g');
-  found.lastIndex = from;
-  const match = found.exec(code);
-  if (!match || match.index >= to) return undefined;
+  const matches = [...code.slice(0, to).matchAll(found)].filter((m) => m.index >= from);
+  if (matches.length > 1) throw new Error(`can't read which test files ${config} loads: it sets ${key} more than once`);
+  const match = matches[0];
+  if (!match) return undefined;
   const at = match.index + match[0].length;
   const quote = /['"]/.test(code[at]) ? code.indexOf(code[at], at + 1) + 1 : 0;
   const list = code[at] === '[' ? args(code, at) : [[at, quote || at + 1]];

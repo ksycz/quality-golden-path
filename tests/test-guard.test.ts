@@ -115,6 +115,9 @@ describe('test guard: every skip, focus and expected-failure form counts', () =>
     ${'describe.skipIf'}                 | ${"describe.skipIf(true)('limits', () => {}); it('rejects one cent over', () => {"}
     ${'the skip option'}                 | ${"it('rejects one cent over', { skip: true }, () => {"}
     ${'context.skip()'}                  | ${"it('rejects one cent over', (context) => { context.skip();"}
+    ${'skip() taken from the context'}   | ${"it('rejects one cent over', ({ skip }) => { skip();"}
+    ${'testInfo.fixme()'}                | ${"it('rejects one cent over', (_, testInfo) => { testInfo.fixme();"}
+    ${'testInfo.fail()'}                 | ${"it('rejects one cent over', (_, testInfo) => { testInfo.fail();"}
     ${'a skip after other code'}         | ${"const x = 1; it.skip('rejects one cent over', () => {"}
   `('fails on $form', ({ line }) => {
     repo = scratchRepo(MAIN);
@@ -234,6 +237,7 @@ describe('test guard: a test file the runner no longer loads is removed', () => 
   it.each`
     change                                  | edit
     ${'sets its patterns from a variable'}  | ${(r: ScratchRepo) => r.change({ 'vitest.config.ts': VITEST.replace("['tests/**/*.test.ts']", 'patterns') })}
+    ${'has a second exclude'}               | ${(r: ScratchRepo) => r.change({ 'vitest.config.ts': VITEST.replace('test: {', "optimizeDeps: { exclude: [] }, test: { exclude: ['tests/limit.test.ts'],") })}
     ${'is deleted'}                         | ${(r: ScratchRepo) => r.remove('vitest.config.ts')}
   `("fails when the Vitest config $change, so it can't read which files run", ({ edit }) => {
     repo = scratchRepo(WITH_CONFIGS);
