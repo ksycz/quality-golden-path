@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { decideTransfer } from '../src/transfer-limit';
+import { decideTransfer, MAX_TRANSFER_CENTS } from '../src/transfer-limit';
 
 // Property-based tests: instead of picking examples, we state a rule that must hold
 // for ANY amounts. fast-check tries hundreds of random combinations (including edges
@@ -9,8 +9,10 @@ import { decideTransfer } from '../src/transfer-limit';
 
 /** Any whole number of cents from €0 to €100,000. */
 const anyCents = fc.integer({ min: 0, max: 10_000_000 });
-/** Any valid transfer amount: from one cent to €100,000. */
-const anyAmount = fc.integer({ min: 1, max: 10_000_000 });
+/** Any valid transfer amount: from one cent to the €10,000 maximum for one transfer (REQ-TL-7). */
+const anyAmount = fc.integer({ min: 1, max: MAX_TRANSFER_CENTS });
+/** Any whole amount over the maximum for one transfer, up to the largest JavaScript can count exactly. */
+const anyTooLarge = fc.integer({ min: MAX_TRANSFER_CENTS + 1, max: Number.MAX_SAFE_INTEGER });
 
 describe('rules that hold for any amounts', () => {
   describe('RISK-TL-BOUNDARY · REQ-TL-1: reaching the limit exactly is allowed, one cent more is not', () => {
@@ -50,6 +52,18 @@ describe('rules that hold for any amounts', () => {
         expect(decision.remainingTodayCents).toBe(leftBefore - spent);
       }),
     );
+  });
+
+  describe('RISK-TL-MAX · REQ-TL-7: one transfer is at most €10,000', () => {
+    it('rejects any amount over the maximum as too large, whatever the limit and the day total', () => {
+      fc.assert(
+        fc.property(anyTooLarge, anyCents, anyCents, (amountCents, sentTodayCents, dailyLimitCents) => {
+          const decision = decideTransfer({ amountCents, sentTodayCents, dailyLimitCents });
+
+          expect(decision).toMatchObject({ status: 'rejected', reason: 'AMOUNT_TOO_LARGE' });
+        }),
+      );
+    });
   });
 
   it('RISK-TL-REMAINING · REQ-TL-4: what is left is never negative', () => {

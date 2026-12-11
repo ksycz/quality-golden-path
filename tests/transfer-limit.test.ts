@@ -1,5 +1,6 @@
 // Example-based tests for the daily transfer limit.
-// Every expected value comes from requirements/daily-transfer-limit.md, never from running the code.
+// Every expected value comes from requirements/daily-transfer-limit.md and requirements/transfer-maximum.md,
+// never from running the code.
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DAILY_LIMIT_CENTS, decideTransfer } from '../src/transfer-limit';
 import { eur } from './money';
@@ -41,7 +42,6 @@ describe('RISK-TL-INVALID · REQ-TL-3: only a positive whole number of cents is 
     ['half a cent', 10.5],
     ['not a number', Number.NaN],
     ['infinity', Number.POSITIVE_INFINITY],
-    ['too large to count exactly', Number.MAX_SAFE_INTEGER + 1],
   ])('rejects an amount that is %s', (_label, amountCents) => {
     const decision = decideTransfer({ sentTodayCents: eur(1000), amountCents });
 
@@ -81,7 +81,9 @@ describe('REQ-TL-5: default and custom limits', () => {
     expect(decision).toEqual({ status: 'rejected', reason: 'LIMIT_EXCEEDED', remainingTodayCents: 0 });
   });
 
-  // A bad limit or day total is a bug in the calling code, not a customer decision, so it throws.
+});
+
+describe('REQ-TL-8: a bad limit or day total is a system error, not a customer decision', () => {
   it.each([
     ['a negative limit', { dailyLimitCents: -1, sentTodayCents: 0 }],
     ['a limit with half a cent', { dailyLimitCents: 10.5, sentTodayCents: 0 }],
@@ -89,5 +91,37 @@ describe('REQ-TL-5: default and custom limits', () => {
     ['a total sent today with half a cent', { dailyLimitCents: eur(5000), sentTodayCents: 0.5 }],
   ])('throws on %s', (_label, setup) => {
     expect(() => decideTransfer({ ...setup, amountCents: eur(1) })).toThrow(RangeError);
+  });
+});
+
+describe('RISK-TL-MAX · REQ-TL-7: one transfer is at most €10,000', () => {
+  const roomy = { dailyLimitCents: eur(20000), sentTodayCents: 0 };
+
+  it('allows exactly €10,000 when the daily limit has room', () => {
+    expect(decideTransfer({ ...roomy, amountCents: eur(10000) })).toEqual({ status: 'approved', remainingTodayCents: eur(10000) });
+  });
+
+  it('rejects €10,000.01 as too large, and leaves what is left unchanged', () => {
+    expect(decideTransfer({ ...roomy, amountCents: eur(10000.01) })).toEqual({
+      status: 'rejected',
+      reason: 'AMOUNT_TOO_LARGE',
+      remainingTodayCents: eur(20000),
+    });
+  });
+
+  it('gives AMOUNT_TOO_LARGE, not LIMIT_EXCEEDED, when the amount is also over the daily limit', () => {
+    expect(decideTransfer({ sentTodayCents: 0, amountCents: eur(10000.01) })).toEqual({
+      status: 'rejected',
+      reason: 'AMOUNT_TOO_LARGE',
+      remainingTodayCents: eur(5000),
+    });
+  });
+
+  it('rejects a whole amount too large to count exactly as too large', () => {
+    expect(decideTransfer({ ...roomy, amountCents: Number.MAX_SAFE_INTEGER + 1 })).toMatchObject({ reason: 'AMOUNT_TOO_LARGE' });
+  });
+
+  it('gives INVALID_AMOUNT, not AMOUNT_TOO_LARGE, for a fractional amount over the maximum', () => {
+    expect(decideTransfer({ ...roomy, amountCents: eur(10000.01) + 0.5 })).toMatchObject({ reason: 'INVALID_AMOUNT' });
   });
 });

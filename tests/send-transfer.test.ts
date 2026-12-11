@@ -1,5 +1,6 @@
 // Sending transfers from the transfer page through one day.
-// Expected amounts and outcomes come from requirements/daily-transfer-limit.md (default limit €5,000.00).
+// Expected amounts and outcomes come from requirements/daily-transfer-limit.md (default limit €5,000.00)
+// and requirements/transfer-maximum.md (at most €10,000.00 in one transfer).
 import { describe, expect, it } from "vitest";
 import { createDayLedger } from "../src/day-ledger";
 import { leftToday, sendTransfer } from "../src/send-transfer";
@@ -76,5 +77,19 @@ describe("RISK-TL-REMAINING · REQ-TL-4: what is left today, before sending", ()
     const ledger = newDay();
     sendTransfer(ledger, "ana", "1250.50");
     expect(leftToday(ledger, "ana")).toBe("€3,749.50");
+  });
+});
+
+describe("RISK-TL-MAX · REQ-TL-7: one transfer is at most €10,000", () => {
+  it("tells the customer the most they can send in one transfer", () => {
+    const ledger = newDay();
+    expect(sendTransfer(ledger, "ana", "10000.01")).toEqual({
+      status: "rejected",
+      reason: "AMOUNT_TOO_LARGE",
+      remainingTodayCents: 500_000,
+      leftToday: "€5,000.00",
+      message: "Not sent: the most you can send in one transfer is €10,000.00.",
+    });
+    expect(ledger.sentToday("ana")).toBe(0);
   });
 });

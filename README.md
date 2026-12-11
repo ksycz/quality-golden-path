@@ -10,7 +10,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 
 ## Start here: the demo
 
-[Pull request 9](https://github.com/ksycz/quality-golden-path/pull/9) is the demo. A coding agent added a rule, "a single transfer may be at most €2,000.00", wrote `<` where the rule needs `<=`, and wrote tests that check what its code does. It stays open on purpose, labelled "do not merge".
+[Pull request 9](https://github.com/ksycz/quality-golden-path/pull/9) is the demo. A coding agent added a rule, "a single transfer may be at most €2,000.00", wrote `<` where the rule needs `<=`, and wrote tests that check what its code does. It stays open on purpose, labelled "do not merge". Since then, `main` has its own maximum for one transfer, €10,000.00 (REQ-TL-7 in `requirements/transfer-maximum.md`). The demo's €2,000.00 rule, REQ-TL-6, exists only in pull request 9.
 
 1. **The merge panel:** every test passes and every new line runs, yet `gate · can this PR merge?` is required and red.
 2. **The run's Summary page:** mutation testing on the changed code scores 75% against a bar of 80%, and lists the surviving mutants. The one on line 13 (`<` changed to `<=`) is the real bug: a transfer of exactly €2,000.00 is rejected.
@@ -45,6 +45,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 | Path | What it is |
 |---|---|
 | `requirements/daily-transfer-limit.md` | The requirement: the source of truth for every test |
+| `requirements/transfer-maximum.md` | The maximum for one transfer, €10,000.00. REQ-TL-6 is left out on purpose: it is the demo's rule in pull request 9 |
 | `risks.yml` | The risk list. Tests name the risk they prove |
 | `src/transfer-limit.ts` | `decideTransfer()`: approve or reject a transfer |
 | `tests/` | Example tests from the requirement, plus property-based tests |

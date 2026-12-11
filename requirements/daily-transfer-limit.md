@@ -7,6 +7,14 @@ A customer of a (fictional) payment service has a daily limit on outgoing transf
 
 All amounts are whole **cents** (integers). There are no fractions of a cent.
 
+## Inputs from our own system
+
+The daily limit and the total sent today come from our own system, not from the customer.
+
+| ID | Rule |
+|---|---|
+| **REQ-TL-8** | A daily limit or a total sent today that is not a whole number of cents, zero or more, is an error in the calling system, not a customer decision: no decision is made and the error is raised. |
+
 ## Rules
 
 | ID | Rule |
