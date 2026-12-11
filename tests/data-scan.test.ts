@@ -1,21 +1,10 @@
 // The payment data scan (scripts/data-scan.mjs): no real-looking card number or IBAN may sit in a tracked file.
 // Run against a throwaway repo, as CI runs it.
-// The card numbers and IBANs here are built while the test runs, never written out in this file,
-// so the scan never finds them in this repo's own tests.
+// The card numbers and IBANs here are built while the test runs (tests/payment-values.ts), never written out
+// in this file, so the scan never finds them in this repo's own tests.
 import { afterEach, describe, expect, it } from 'vitest';
+import { breakCheckDigit, withCheckDigit } from './payment-values';
 import { scratchRepo, type ScratchRepo } from './scratch-repo';
-
-/** Adds the Luhn check digit, the last digit every real card number has, so the result passes Luhn. */
-const withCheckDigit = (digits: string) => {
-  let sum = 0;
-  [...digits].reverse().forEach((d, i) => {
-    const n = Number(d) * (i % 2 === 0 ? 2 : 1);
-    sum += n > 9 ? n - 9 : n;
-  });
-  return digits + String((10 - (sum % 10)) % 10);
-};
-/** Changes the last digit, so the number no longer passes Luhn. */
-const breakCheckDigit = (card: string) => card.slice(0, -1) + String((Number(card.at(-1)) + 1) % 10);
 
 const CARD = withCheckDigit('4' + '0'.repeat(9) + '12345'); // 15 digits + check digit = 16, passes Luhn
 const SPACED = CARD.match(/.{4}/g)!.join(' '); // 4000 0000 0001 2345-style
