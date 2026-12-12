@@ -52,6 +52,7 @@ In the order it landed.
 | 40 | ci: installs wait for the package check | The new-packages check moves to its own Stage 0 job, and every job that runs `npm ci` waits for it, so a made-up or unnamed package is never installed. The other PR checks still run beside the tests |
 | 41 | fix: package check gaps | The dashboard publishes by hand only from main, so it never installs a branch that skipped the new-packages check. Under `npm run -s` the check still says a missing package does not exist on npm |
 | 42 | ci: the package check runs the base branch's code | In CI the new-packages check runs the base branch's copy of the script on the PR's `package.json`, so a PR that changes `scripts/` can't make the check pass itself. It asks npm from its own folder, so a PR's `.npmrc` can't point it at another registry |
+| 43 | feat: risks have a likelihood | Each risk in `risks.yml` has a likelihood of low, medium or high, and `npm run check:risks` fails one without it. The scale is defined in the file: high if seen in this repo, medium with no evidence yet, low if prevented by design. Impact comes from the tier in `quality.yml`, so `risks.yml` no longer repeats it. The flaky test quarantine idea says a code owner approves each quarantine |
 
 ## Next
 
@@ -68,7 +69,7 @@ Ideas worth doing once the above is in place. Each needs more than this repo has
 
 - **Tiering per change.** Pick the gates from the Risk Tier of the files touched, not of the whole repo.
 - **Contract tests.** Need a second service to agree a contract with.
-- **Flaky test quarantine.** Move a flaky test out of the required gate automatically, with an owner and a deadline to fix it.
+- **Flaky test quarantine.** The pipeline spots a flaky test and proposes to quarantine it, for example by opening a PR or an issue. Quarantine is a skip, so a code owner approves it, as for any skipped test, and it names an owner and an end date to fix the test by.
 - **AI Advisor.** An AI reviewer that comments on PRs, checked against a set of known good and bad PRs before anyone relies on it. It advises; a person still approves.
 - **Canary release.** Send a small share of real traffic to a new version and roll back on errors. Needs a real deployment.
 - **Accessibility checks.** Run @axe-core/playwright on the transfer page in Stage 4, so a missing label or poor contrast fails the PR.
