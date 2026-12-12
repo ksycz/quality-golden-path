@@ -1,8 +1,10 @@
 # Quality gates for every pull request and every push to main.
 # Order: Stage 0 (PR checks) runs at once, beside the rest, except the new-packages check, which every
 # job that installs packages waits for. Work out which gates apply → Stage 1 (fast)
-# → Stages 2 (mutation) and 3 (smoke) side by side → Stage 4 (e2e) once smoke passes
-# → one final "gate" result.
+# → Stage 2 (smoke) → Stage 3 (e2e) once smoke passes, with mutation testing (Evidence) beside
+# Stages 2 and 3 → one final "gate" result.
+# Job names read "<title> · <checks>": a site takes the part after the last " · " as the checks and
+# splits it at commas, so each check is short and has no comma of its own.
 # Only "gate" is a required check on main, so one name covers every job that applies to the change.
 name: Quality gates
 # The title at the top of each run page: which PR, or which push to main.
@@ -36,7 +38,7 @@ concurrency:
 jobs:
   # Decide from the changed files whether this is a code change or docs-only (scripts/changes.mjs).
   changes:
-    name: "Which gates apply · code or docs-only, from the changed files"
+    name: "Which gates apply · code or docs-only from the changed files"
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.classify.outputs.code }}
@@ -142,7 +144,7 @@ jobs:
   # itself. A PR that changes the check is judged by the old version here; its unit tests still run
   # on the PR's code in Stage 1. Locally, npm run gates runs the working tree's copy.
   packages:
-    name: "Stage 0 · New packages · exist on npm and are named, before anything is installed"
+    name: "Stage 0 · New packages · exist on npm, named in the PR, checked before install"
     runs-on: ubuntu-latest
     steps:
       # The PR's files: its package.json, and the full history to find where it left the base branch.
@@ -196,9 +198,10 @@ jobs:
           node scripts/ci-summary.mjs tests "$RUNNER_TEMP/tests.log"
           node scripts/ci-summary.mjs risks "$RUNNER_TEMP/risks.log"
 
-  # Stage 2: do the tests actually catch bugs? Only runs after Stage 1 passes.
+  # Evidence: do the tests actually catch bugs? Only runs after Stage 1 passes. It has no stage number:
+  # it runs beside Stages 2 and 3, and neither waits for it.
   evidence:
-    name: "Stage 2 · Evidence · mutation score ≥ 80% on changed code"
+    name: "Beside Stages 2–3 · Evidence · mutation score ≥ 80% on changed code"
     outputs:
       mutation: ${{ steps.summary.outputs.mutation }}
     needs: [changes, packages, fast]
@@ -221,9 +224,9 @@ jobs:
         if: always()
         run: node scripts/ci-summary.mjs mutation "$RUNNER_TEMP/mutation.log"
 
-  # Stage 3: start the real service and call it. Runs beside Stage 2, since neither needs the other.
+  # Stage 2: start the real service and call it. Runs beside Evidence, since neither needs the other.
   smoke:
-    name: "Stage 3 · Smoke · the real service starts and answers"
+    name: "Stage 2 · Smoke · the real service starts and answers"
     outputs:
       smoke: ${{ steps.summary.outputs.smoke }}
     needs: [changes, packages, fast]
@@ -248,11 +251,11 @@ jobs:
         if: always()
         run: node scripts/ci-summary.mjs smoke "$RUNNER_TEMP/smoke.log"
 
-  # Stage 4: a real browser on the transfer page, a customer's day for each Tier 1 risk.
+  # Stage 3: a real browser on the transfer page, a customer's day for each Tier 1 risk.
   # Waits for smoke: if the service doesn't start or answer, the slow browser stage is skipped, not run.
-  # Runs beside Stage 2.
+  # Runs beside Evidence.
   e2e:
-    name: "Stage 4 · End to end · a customer's day on the transfer page"
+    name: "Stage 3 · End to end · a customer's day on the transfer page"
     outputs:
       e2e: ${{ steps.summary.outputs.e2e }}
     needs: [changes, packages, fast, smoke]
@@ -330,9 +333,9 @@ jobs:
             echo "| Stage 0 · PR checks | PR title and description, name guard, no real payment data, PR size, no tests removed, no checks switched off, secret scan | $(badge "$CHEAP") | |"
             echo "| Stage 0 · New packages | New packages exist on npm and are named; every install waits for it | $(badge "$PACKAGES") | |"
             echo "| Stage 1 · Fast | Lint, types, tests, every risk has a test | $(badge "$FAST") | ${TESTS:+tests $TESTS}${RISKS:+ · $RISKS} |"
-            echo "| Stage 2 · Evidence | Mutation score on changed code, 80% needed | $(badge "$EVIDENCE") | $MUTATION |"
-            echo "| Stage 3 · Smoke | The real service starts and answers | $(badge "$SMOKE") | ${SMOKE_TESTS} |"
-            echo "| Stage 4 · End to end | A customer's day on the transfer page, in Chromium | $(badge "$E2E") | ${E2E_TESTS} |"
+            echo "| Stage 2 · Smoke | The real service starts and answers | $(badge "$SMOKE") | ${SMOKE_TESTS} |"
+            echo "| Stage 3 · End to end | A customer's day on the transfer page, in Chromium | $(badge "$E2E") | ${E2E_TESTS} |"
+            echo "| Beside Stages 2–3 · Evidence | Mutation score on changed code, 80% needed | $(badge "$EVIDENCE") | $MUTATION |"
             echo ""
             echo "Each stage's own section below has the detail: surviving mutants, and each Playwright test."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -107,12 +107,12 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 | Stage 0 · PR checks | PR title and description, names, no real payment data, size, tests kept, no checks switched off, secrets. The tests-kept and no-checks-switched-off guards run the base branch's copy of their script, so a PR can't change them to pass itself. Runs on every PR, docs included. It installs nothing and needs no other job, so it runs beside Stage 1, not before it |
 | Stage 0 · New packages | Every package the PR adds exists on npm and is named with a reason. Runs on every PR and installs nothing. Every job that runs `npm ci` waits for it, so a package it rejects is never installed and its code never runs. It runs the base branch's copy of the script, so a PR that changes the check is judged by the old one; the PR's own changes to it are tested in Stage 1 |
 | Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a `describe` naming it and its requirement |
-| Stage 2 · Evidence | Mutation testing on changed code; Tier 1 needs 80% |
-| Stage 3 · Smoke | The real service starts and answers |
-| Stage 4 · End to end | A customer's day on the transfer page |
+| Stage 2 · Smoke | The real service starts and answers |
+| Stage 3 · End to end | A customer's day on the transfer page |
+| Beside Stages 2–3 · Evidence | Mutation testing on changed code; Tier 1 needs 80% |
 | `gate · can this PR merge?` | Passes only when every stage that applies has passed |
 
-Stages 2 and 3 run in parallel after Stage 1; Stage 4 starts once smoke passes, so a service that doesn't start never reaches the slow browser stage. A full run takes about a minute.
+Stage 2 (smoke) and Evidence (mutation testing) run in parallel after Stage 1; Stage 3 starts once smoke passes, so a service that doesn't start never reaches the slow browser stage. Evidence has no stage number because it runs beside Stages 2 and 3 and neither waits for it. A full run takes about a minute.
 
 | Path | What it is |
 |---|---|

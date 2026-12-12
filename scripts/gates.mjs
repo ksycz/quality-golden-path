@@ -3,8 +3,9 @@
 //
 // Same gates as CI: Stage 0 (PR checks), which runs whatever else fails, and the new-packages check,
 // which every later stage needs, as every CI job that installs packages waits for it. Then Stage 1
-// (fast checks), then Stage 2 (mutation testing), Stage 3 (smoke tests) and Stage 4 (end-to-end tests),
-// each only if Stage 1 passed. Each gate's own output is hidden unless it fails,
+// (fast checks), then Evidence (mutation testing), Stage 2 (smoke tests) and Stage 3 (end-to-end tests),
+// each only if Stage 1 passed. In CI, Evidence runs beside Stages 2 and 3 and has no stage number;
+// here the gates run one after another. Each gate's own output is hidden unless it fails,
 // so a green run is one short table and a red run shows exactly what broke.
 
 import { spawnSync } from 'node:child_process';
@@ -47,7 +48,7 @@ const STAGES = [
     ],
   },
   {
-    name: 'Stage 2 · Evidence',
+    name: 'Beside Stages 2–3 · Evidence',
     gates: [
       {
         // Changed code only, as in CI: a new file's weak tests can't hide behind the rest of the repo's score.
@@ -60,7 +61,7 @@ const STAGES = [
     ],
   },
   {
-    name: 'Stage 3 · Smoke',
+    name: 'Stage 2 · Smoke',
     gates: [
       {
         // Starts the real server and calls it, as CI does.
@@ -72,7 +73,7 @@ const STAGES = [
     ],
   },
   {
-    name: 'Stage 4 · End to end',
+    name: 'Stage 3 · End to end',
     gates: [
       {
         // A real browser on the transfer page. Shows SKIP if Chromium isn't installed here.
