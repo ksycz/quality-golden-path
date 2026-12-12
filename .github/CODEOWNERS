@@ -9,6 +9,8 @@
 /smoke/               @ksycz
 /vitest.config.ts     @ksycz
 /playwright.config.ts @ksycz
+# Its scripts decide which tests run, so a --exclude added there needs a code owner's review.
+/package.json         @ksycz
 /scripts/             @ksycz
 /.github/             @ksycz
 /AGENTS.md            @ksycz
