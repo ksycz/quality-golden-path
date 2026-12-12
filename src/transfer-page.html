@@ -4,6 +4,7 @@
   All rules and wording come from the API (src/send-transfer.ts); this page only shows the answers,
   so the unit tests cover the logic and the end-to-end tests cover what the customer sees.
   The customer comes from the URL: /?customer=demo (default "demo").
+  Each submission carries an Idempotency-Key, so a double click is sent once (REQ-TL-9).
 -->
 <html lang="en">
 <head>
@@ -36,13 +37,19 @@
     const today = await fetch(`/transfers/today?customer=${encodeURIComponent(customer)}`).then((r) => r.json());
     left.textContent = today.leftToday ?? today.error;
 
+    // One Idempotency-Key per submission (REQ-TL-9): sent again while that submission waits for its answer,
+    // so a double click is sent once. A new submission after the answer gets a new key.
+    let waitingKey = null;
+
     document.querySelector('#send').addEventListener('submit', async (event) => {
       event.preventDefault();
+      waitingKey ??= crypto.randomUUID();
       const answer = await fetch('/transfers', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'idempotency-key': waitingKey },
         body: JSON.stringify({ customer, amount: amount.value }),
       }).then((r) => r.json());
+      waitingKey = null;
       result.textContent = answer.message ?? answer.error;
       result.dataset.result = answer.status ?? 'error';
       if (answer.leftToday) left.textContent = answer.leftToday;

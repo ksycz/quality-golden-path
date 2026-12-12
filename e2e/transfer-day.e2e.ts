@@ -64,3 +64,14 @@ test('RISK-TL-REMAINING · REQ-TL-4: what is left today is still right after rel
   await page.reload();
   await expect(leftToday(page)).toHaveText('Left today: €3,749.50');
 });
+
+test('RISK-TL-DUPLICATE · REQ-TL-9: a double click on Send transfer sends the transfer once', async ({ page }) => {
+  await openTransferPage(page);
+  // €2,000.00 fits twice in the €5,000.00 limit, so a second send would go through if it were made.
+  await page.getByLabel('Amount in euros').fill('2000');
+  await page.getByRole('button', { name: 'Send transfer' }).dblclick();
+  await expect(answer(page)).toHaveText('Sent €2,000.00. You can send €3,000.00 more today.');
+  // What the server kept, not what the page last showed: the limit was used once.
+  await page.reload();
+  await expect(leftToday(page)).toHaveText('Left today: €3,000.00');
+});

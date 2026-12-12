@@ -24,7 +24,7 @@ const server = createServer((req, res) => {
       res.end(page);
       return;
     }
-    const answer = handleRequest({ method: req.method ?? 'GET', path: url.pathname, body, query: Object.fromEntries(url.searchParams) });
+    const answer = handleRequest({ method: req.method ?? 'GET', path: url.pathname, body, query: Object.fromEntries(url.searchParams), headers: req.headers });
     res.writeHead(answer.status, { 'content-type': 'application/json' });
     res.end(JSON.stringify(answer.body));
   });

@@ -1,9 +1,13 @@
 // Sending transfers from the transfer page through one day.
 // Expected amounts and outcomes come from requirements/daily-transfer-limit.md (default limit €5,000.00)
 // and requirements/transfer-maximum.md (at most €10,000.00 in one transfer).
+// A repeated transfer: requirements/idempotent-transfers.md (REQ-TL-9).
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createDayLedger } from "../src/day-ledger";
-import { leftToday, sendTransfer } from "../src/send-transfer";
+import { formatEuros } from "../src/euros";
+import { createIdempotencyKeys } from "../src/idempotency-keys";
+import { leftToday, sendTransfer, sendTransferOnce, type SendResult } from "../src/send-transfer";
 
 const newDay = () => createDayLedger();
 
@@ -91,5 +95,115 @@ describe("RISK-TL-MAX · REQ-TL-7: one transfer is at most €10,000", () => {
       message: "Not sent: the most you can send in one transfer is €10,000.00.",
     });
     expect(ledger.sentToday("ana")).toBe(0);
+  });
+});
+
+// Expected answers come from the examples table in requirements/idempotent-transfers.md.
+describe("RISK-TL-DUPLICATE · REQ-TL-9: a repeated transfer is sent once", () => {
+  const newKeys = () => createIdempotencyKeys<SendResult>();
+
+  it("a repeat with the same key and the same amount gets the first answer and uses none of the limit", () => {
+    const ledger = newDay();
+    const keys = newKeys();
+    const first = sendTransferOnce(ledger, keys, "k1", "ana", "4000.00");
+    expect(first).toEqual({
+      status: "approved",
+      remainingTodayCents: 100_000,
+      leftToday: "€1,000.00",
+      message: "Sent €4,000.00. You can send €1,000.00 more today.",
+    });
+    expect(sendTransferOnce(ledger, keys, "k1", "ana", "4000.00")).toEqual(first);
+    expect(ledger.sentToday("ana")).toBe(400_000);
+  });
+
+  it("the same key with a different amount is refused and nothing is sent", () => {
+    const ledger = newDay();
+    const keys = newKeys();
+    sendTransferOnce(ledger, keys, "k1", "ana", "4000.00");
+    expect(sendTransferOnce(ledger, keys, "k1", "ana", "1.00")).toBe("KEY_REUSED");
+    expect(ledger.sentToday("ana")).toBe(400_000);
+  });
+
+  it("the same amount written another way (4000 then 4000.00) is the same transfer: first answer, no more limit used", () => {
+    const ledger = newDay();
+    const keys = newKeys();
+    const first = sendTransferOnce(ledger, keys, "k1", "ana", "4000");
+    expect(sendTransferOnce(ledger, keys, "k1", "ana", "4000.00")).toEqual(first);
+    expect(ledger.sentToday("ana")).toBe(400_000);
+  });
+
+  it("one cent more under the same key (4000 then 4000.01) is refused and nothing is sent", () => {
+    const ledger = newDay();
+    const keys = newKeys();
+    sendTransferOnce(ledger, keys, "k1", "ana", "4000");
+    expect(sendTransferOnce(ledger, keys, "k1", "ana", "4000.01")).toBe("KEY_REUSED");
+    expect(ledger.sentToday("ana")).toBe(400_000);
+  });
+
+  it("text that is not an amount is compared as typed", () => {
+    const ledger = newDay();
+    const keys = newKeys();
+    const first = sendTransferOnce(ledger, keys, "k1", "ana", "ten");
+    expect(sendTransferOnce(ledger, keys, "k1", "ana", "ten")).toEqual(first);
+    expect(sendTransferOnce(ledger, keys, "k1", "ana", "eleven")).toBe("KEY_REUSED");
+  });
+
+  it("the same key for a different customer is refused and nothing is sent", () => {
+    const ledger = newDay();
+    const keys = newKeys();
+    sendTransferOnce(ledger, keys, "k1", "ana", "4000.00");
+    expect(sendTransferOnce(ledger, keys, "k1", "ben", "4000.00")).toBe("KEY_REUSED");
+    expect(ledger.sentToday("ben")).toBe(0);
+  });
+
+  it("different keys are two transfers, both sent", () => {
+    const ledger = newDay();
+    const keys = newKeys();
+    sendTransferOnce(ledger, keys, "k1", "ana", "4000.00");
+    expect(sendTransferOnce(ledger, keys, "k2", "ana", "1000.00")).toMatchObject({
+      status: "approved",
+      leftToday: "€0.00",
+    });
+    expect(ledger.sentToday("ana")).toBe(500_000);
+  });
+
+  it("a rejected transfer's answer is repeated too, and still nothing is sent", () => {
+    const ledger = newDay();
+    const keys = newKeys();
+    const first = sendTransferOnce(ledger, keys, "k1", "ana", "5000.01");
+    expect(first).toMatchObject({ status: "rejected", reason: "LIMIT_EXCEEDED" });
+    expect(sendTransferOnce(ledger, keys, "k1", "ana", "5000.01")).toEqual(first);
+    expect(ledger.sentToday("ana")).toBe(0);
+  });
+});
+
+describe("RISK-TL-DUPLICATE · REQ-TL-9: rules that hold for any amount", () => {
+  // Any amount within the default €5,000.00 limit, so the first transfer is always approved.
+  const anyAmount = fc.integer({ min: 1, max: 500_000 });
+  const anyRepeats = fc.integer({ min: 2, max: 5 });
+
+  it("any approved transfer repeated with one key uses the limit once", () => {
+    fc.assert(
+      fc.property(anyAmount, anyRepeats, (cents, repeats) => {
+        const ledger = createDayLedger();
+        const keys = createIdempotencyKeys<SendResult>();
+        const text = formatEuros(cents).replace(/[€,]/g, "");
+        for (let i = 0; i < repeats; i++) sendTransferOnce(ledger, keys, "k1", "ana", text);
+        expect(ledger.sentToday("ana")).toBe(cents);
+      }),
+    );
+  });
+
+  it("the same amount under different keys is sent each time while the limit allows", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 250_000 }), (cents) => {
+        const ledger = createDayLedger();
+        const keys = createIdempotencyKeys<SendResult>();
+        const text = formatEuros(cents).replace(/[€,]/g, "");
+        sendTransferOnce(ledger, keys, "k1", "ana", text);
+        sendTransferOnce(ledger, keys, "k2", "ana", text);
+        expect(ledger.sentToday("ana")).toBe(2 * cents);
+      }),
+    );
   });
 });

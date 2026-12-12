@@ -28,3 +28,7 @@ risks:
     description: The customer is shown a wrong or negative remaining limit.
     requirement: REQ-TL-4
     likelihood: medium    # no evidence yet
+  - id: RISK-TL-DUPLICATE
+    description: A repeated transfer request is sent twice and uses the day's limit twice, or a key reused with a different body is sent.
+    requirement: REQ-TL-9
+    likelihood: medium    # no evidence yet in this repo; retried payment requests are a known cause of double charges elsewhere
