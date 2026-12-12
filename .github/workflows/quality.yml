@@ -58,6 +58,19 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
+      # The two guards that let a description line approve a change (tests removed, checks switched off)
+      # run the base branch's copy, as the new-packages check does, so a PR can't change them to pass itself.
+      - name: Check out the guards' code from the base branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      # Out of the PR's working tree, so the checks that count new, untracked files don't count it.
+      - name: Move the base branch's code out of the PR's files
+        if: github.event_name == 'pull_request'
+        run: mv trusted "$RUNNER_TEMP/trusted"
       - name: PR title follows Conventional Commits
         if: github.event_name == 'pull_request'
         run: node scripts/pr-title.mjs
@@ -88,22 +101,31 @@ jobs:
       # Fails when tests or assertions are removed, or a test is skipped, unless the description has the line
       # "Test removed: <what and why>, approved by <name>". That line records why; a code owner's review
       # on GitHub approves it. Mutation testing only runs on changed source files, so it never sees a tests-only PR.
+      # Runs the base branch's copy on the PR's files: a PR that changes the guard is judged by the old one;
+      # its unit tests still run on the PR's code in Stage 1.
       - name: No tests removed or skipped
         if: github.event_name == 'pull_request'
         run: |
           # Exit code 79 is a warning: an approved removal, quoted in the log, and the job still passes.
-          node scripts/test-guard.mjs || { code=$?; [ "$code" = 79 ] || exit "$code"; }
+          node "$RUNNER_TEMP/trusted/scripts/test-guard.mjs" || { code=$?; [ "$code" = 79 ] || exit "$code"; }
         env:
           BASE_REF: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
       # Fails when the PR adds a comment that switches a check off (eslint-disable, biome-ignore, @ts-ignore,
       # @ts-expect-error, Stryker disable), unless the description has the line
       # "Suppression added: <what and why>, approved by <name>". A code owner's review on GitHub approves it.
+      # Runs the base branch's copy, as the test guard does. A base branch without the guard yet (the PR
+      # that adds it) skips it with a notice: the PR's own copy is never trusted to judge the PR.
       - name: No checks switched off · suppression comments
         if: github.event_name == 'pull_request'
         run: |
+          guard="$RUNNER_TEMP/trusted/scripts/suppression-guard.mjs"
+          if [ ! -f "$guard" ]; then
+            echo "::notice::Suppression guard skipped: the base branch has no scripts/suppression-guard.mjs yet. Its tests run on this PR's code in Stage 1."
+            exit 0
+          fi
           # Exit code 79 is a warning: an approved suppression, quoted in the log, and the job still passes.
-          node scripts/suppression-guard.mjs || { code=$?; [ "$code" = 79 ] || exit "$code"; }
+          node "$guard" || { code=$?; [ "$code" = 79 ] || exit "$code"; }
         env:
           BASE_REF: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
