@@ -8,7 +8,7 @@ import { eur } from './money';
 // Each describe names the requirement it proves (requirements/), and the risk (risks.yml) where the
 // requirement has one: REQ-TL-5 and REQ-TL-8 have none. All amounts are in euros via eur().
 
-describe('RISK-TL-BOUNDARY, RISK-TL-PARTIAL, RISK-TL-REMAINING · REQ-TL-1, REQ-TL-2, REQ-TL-4: the examples table from the requirement', () => {
+describe('RISK-TL-BOUNDARY, RISK-TL-PARTIAL, RISK-TL-INVALID, RISK-TL-REMAINING · REQ-TL-1, REQ-TL-2, REQ-TL-3, REQ-TL-4: the examples table from the requirement', () => {
   // Default limit: 5,000.00 EUR. The requirement file's rows in its order, except the last
   // (5,000.00 sent, -1.00): the RISK-TL-INVALID · REQ-TL-3 describe below tests it, in
   // 'gives INVALID_AMOUNT, not LIMIT_EXCEEDED, for an invalid amount when nothing is left today'.
