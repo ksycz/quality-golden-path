@@ -1,5 +1,5 @@
 # Publishes the dashboard to GitHub Pages: https://ksycz.github.io/quality-golden-path/
-# Runs after the "Quality gates" workflow passes on a push to main, or by hand from the Actions tab.
+# Runs after the "Quality gates" workflow passes on a push to main, or by hand from the Actions tab on main.
 # It publishes the exact commit that passed, so what gets published passed every gate on main.
 # workflow_run has no paths filter, so every merge that passes the gate republishes the dashboard.
 # GitHub only starts it from this file as it is on main (the default branch).
@@ -30,13 +30,15 @@ jobs:
   build:
     name: "Build · site/index.html from dashboard/data.json"
     # workflow_run starts this whatever the gate's result was: publish only after a passing run on a push to main.
+    # By hand, only from main: npm ci must install only code that passed the new-packages check, and a branch
+    # may never have. (workflow_dispatch has no branches filter, so the job checks the ref itself.)
     if: >-
-      github.event_name == 'workflow_dispatch'
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
       || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # The commit the gate passed on; by hand, the tip of the branch it was started from.
+        # The commit the gate passed on; by hand, the tip of main.
         with: { ref: "${{ github.event.workflow_run.head_sha || github.sha }}", persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version-file: .nvmrc, cache: npm }
