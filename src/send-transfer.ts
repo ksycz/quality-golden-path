@@ -2,6 +2,7 @@
 // the decision comes from decideTransfer, and the answer is worded for the customer.
 import type { DayLedger } from './day-ledger.ts';
 import { formatEuros, parseEuros } from './euros.ts';
+import type { IdempotencyKeys } from './idempotency-keys.ts';
 import { decideTransfer, MAX_TRANSFER_CENTS, type TransferDecision } from './transfer-limit.ts';
 
 export type SendResult = TransferDecision & {
@@ -20,6 +21,26 @@ export function sendTransfer(ledger: DayLedger, customer: string, amountText: st
 
   const leftToday = formatEuros(decision.remainingTodayCents);
   return { ...decision, leftToday, message: messageFor(decision, amountCents, leftToday) };
+}
+
+/**
+ * Sends a transfer at most once per Idempotency-Key (REQ-TL-9). A repeat with the same customer and amount in cents
+ * gets the first answer and uses none of the limit; the same key for anything else is KEY_REUSED, and nothing is sent.
+ */
+export function sendTransferOnce(
+  ledger: DayLedger,
+  keys: IdempotencyKeys<SendResult>,
+  key: string,
+  customer: string,
+  amountText: string,
+): SendResult | 'KEY_REUSED' {
+  // The amount is compared in cents, so 4000 and 4000.00 are the same transfer; text that isn't an amount, as typed.
+  const request = JSON.stringify([customer, parseEuros(amountText) ?? amountText]);
+  const seen = keys.find(key);
+  if (seen) return seen.request === request ? seen.answer : 'KEY_REUSED';
+  const answer = sendTransfer(ledger, customer, amountText);
+  keys.keep(key, request, answer);
+  return answer;
 }
 
 /** What is left of today's limit for a customer, before they send anything. */

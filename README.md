@@ -46,6 +46,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 |---|---|
 | `requirements/daily-transfer-limit.md` | The requirement: the source of truth for every test |
 | `requirements/transfer-maximum.md` | The maximum for one transfer, €10,000.00. REQ-TL-6 is left out on purpose: it is the demo's rule in pull request 9 |
+| `requirements/idempotent-transfers.md` | A repeated transfer is sent once: the `Idempotency-Key` header on `POST /transfers` (REQ-TL-9) |
 | `risks.yml` | The risk list, each risk with a likelihood: high if seen in this repo, medium with no evidence yet or seen elsewhere, low if prevented by design and never seen. Impact comes from the tier in `quality.yml`. Tests name the risk they prove |
 | `src/transfer-limit.ts` | `decideTransfer()`: approve or reject a transfer |
 | `tests/` | Example tests from the requirement, plus property-based tests |
@@ -72,7 +73,7 @@ npm ci      # install exactly the versions in package-lock.json
 |---|---|---|
 | `npm test` | Runs the example and property-based tests once | ~1 s |
 | `npm run test:watch` | Re-runs the tests every time you save a file | |
-| `npm start` | Starts the transfer page on http://127.0.0.1:4310/ (add `?customer=ana` to be another customer) and its API: `GET /health`, `POST /transfers/decision`, `POST /transfers`, `GET /transfers/today` | |
+| `npm start` | Starts the transfer page on http://127.0.0.1:4310/ (add `?customer=ana` to be another customer) and its API: `GET /health`, `POST /transfers/decision`, `POST /transfers` (an optional `Idempotency-Key` header sends a repeat once, REQ-TL-9), `GET /transfers/today` | |
 | `npm run smoke` | Smoke tests: Playwright starts the real server and calls it. No browser needed | ~1 s |
 | `npm run e2e` | End-to-end tests: Playwright drives the transfer page in Chromium through a customer's day. Shows SKIP if Chromium isn't installed (`npx playwright install chromium`); CI always runs them | ~5 s |
 | `npm run typecheck` | Checks TypeScript types without building anything | ~1 s |
@@ -96,6 +97,8 @@ npm ci      # install exactly the versions in package-lock.json
 npm run gates                       # run every gate locally before opening a PR
 open reports/mutation/index.html    # see which mutants the tests killed or missed (macOS)
 ```
+
+**The API has no authentication, on purpose.** It is a demo: `POST /transfers` and `GET /transfers/today` take the customer from the request, so anyone can read any customer's remaining limit or send as them. In a real service that is broken object level authorisation, [OWASP API1:2023](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/). A real service takes the customer from the authenticated session, never from the request, and has tests that one customer can't read or spend another customer's limit.
 
 ## Quality gates in CI
 

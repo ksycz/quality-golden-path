@@ -116,3 +116,96 @@ describe('the transfer page API', () => {
     expect(page()({ method, path, body: '' })).toEqual({ status: 405, body: { error: 'Method not allowed' } });
   });
 });
+
+// Expected answers come from the examples table in requirements/idempotent-transfers.md.
+describe('RISK-TL-DUPLICATE · REQ-TL-9: POST /transfers with an Idempotency-Key', () => {
+  const sendWithKey = (handler: ReturnType<typeof createHandler>, key: string | undefined, amount: string) =>
+    handler({
+      method: 'POST',
+      path: '/transfers',
+      body: JSON.stringify({ customer: 'ana', amount }),
+      headers: key === undefined ? {} : { 'idempotency-key': key },
+    });
+  const left = (handler: ReturnType<typeof createHandler>) =>
+    handler({ method: 'GET', path: '/transfers/today', body: '', query: { customer: 'ana' } }).body;
+
+  it('a repeat with the same key and body gets the first answer, and the limit is used once', () => {
+    const handler = createHandler();
+    const first = sendWithKey(handler, 'k1', '4000.00');
+    expect(first).toMatchObject({ status: 200, body: { status: 'approved', leftToday: '€1,000.00' } });
+    expect(sendWithKey(handler, 'k1', '4000.00')).toEqual(first);
+    expect(left(handler)).toEqual({ leftToday: '€1,000.00' });
+  });
+
+  it('the same key with a different body is rejected with 422 and nothing is sent', () => {
+    const handler = createHandler();
+    sendWithKey(handler, 'k1', '4000.00');
+    expect(sendWithKey(handler, 'k1', '1.00')).toEqual({
+      status: 422,
+      body: { error: 'This Idempotency-Key was already used for a different transfer' },
+    });
+    expect(left(handler)).toEqual({ leftToday: '€1,000.00' });
+  });
+
+  it('the same amount written as 4000 then 4000.00 is the same transfer: the first answer, and the limit is used once', () => {
+    const handler = createHandler();
+    const first = sendWithKey(handler, 'k1', '4000');
+    expect(sendWithKey(handler, 'k1', '4000.00')).toEqual(first);
+    expect(left(handler)).toEqual({ leftToday: '€1,000.00' });
+  });
+
+  it('4000 then 4000.01 under the same key is rejected with 422 and nothing is sent', () => {
+    const handler = createHandler();
+    sendWithKey(handler, 'k1', '4000');
+    expect(sendWithKey(handler, 'k1', '4000.01')).toMatchObject({ status: 422 });
+    expect(left(handler)).toEqual({ leftToday: '€1,000.00' });
+  });
+
+  it('different keys are applied twice', () => {
+    const handler = createHandler();
+    sendWithKey(handler, 'k1', '4000.00');
+    expect(sendWithKey(handler, 'k2', '1000.00')).toMatchObject({ status: 200, body: { status: 'approved', leftToday: '€0.00' } });
+    expect(left(handler)).toEqual({ leftToday: '€0.00' });
+  });
+
+  it('without the header every request is decided, as before', () => {
+    const handler = createHandler();
+    sendWithKey(handler, undefined, '4000.00');
+    expect(sendWithKey(handler, undefined, '4000.00')).toMatchObject({ status: 200, body: { status: 'rejected', reason: 'LIMIT_EXCEEDED' } });
+    expect(left(handler)).toEqual({ leftToday: '€1,000.00' });
+  });
+
+  it.each`
+    case                          | key
+    ${'a key of 1 character'}     | ${'k'}
+    ${'a key of 100 characters'}  | ${'k'.repeat(100)}
+  `('accepts $case', ({ key }) => {
+    expect(sendWithKey(createHandler(), key, '1.00')).toMatchObject({ status: 200, body: { status: 'approved' } });
+  });
+
+  it('rejects a key given as a list of values with 400 and sends nothing', () => {
+    const handler = createHandler();
+    expect(
+      handler({ method: 'POST', path: '/transfers', body: JSON.stringify({ customer: 'ana', amount: '1.00' }), headers: { 'idempotency-key': ['k'] } }),
+    ).toEqual({ status: 400, body: { error: 'Idempotency-Key must be 1 to 100 characters' } });
+    expect(left(handler)).toEqual({ leftToday: '€5,000.00' });
+  });
+
+  it.each`
+    case                         | key
+    ${'an empty key'}            | ${''}
+    ${'a key of 101 characters'} | ${'k'.repeat(101)}
+  `('rejects $case with 400 and sends nothing', ({ key }) => {
+    const handler = createHandler();
+    expect(sendWithKey(handler, key, '1.00')).toEqual({ status: 400, body: { error: 'Idempotency-Key must be 1 to 100 characters' } });
+    expect(left(handler)).toEqual({ leftToday: '€5,000.00' });
+  });
+
+  it('a request that fails its input checks does not keep its key', () => {
+    const handler = createHandler();
+    expect(
+      handler({ method: 'POST', path: '/transfers', body: '{', headers: { 'idempotency-key': 'k1' } }),
+    ).toMatchObject({ status: 400 });
+    expect(sendWithKey(handler, 'k1', '4000.00')).toMatchObject({ status: 200, body: { status: 'approved' } });
+  });
+});
