@@ -66,6 +66,18 @@ describe('new-dependency check', () => {
     expect(check('New dependency: is-number').code).toBe(1);
   });
 
+  it("asks the public npm registry even when the PR adds an .npmrc that points elsewhere", () => {
+    // A PR's own .npmrc could send "npm view" to a server that says every made-up name exists.
+    repo = scratchRepo(MAIN);
+    repo.change({
+      'package.json': pkg({ vitest: '5.1.1', 'is-number': '7.0.0' }),
+      '.npmrc': 'registry=http://127.0.0.1:9/\nfetch-retries=0\n',
+    });
+    const result = check('New dependency: is-number: checks the typed amount');
+    expect(result.output).not.toContain("Couldn't ask npm");
+    expect(result.code).toBe(0);
+  });
+
   it('rejects a name npm would read as an option', () => {
     repo = scratchRepo(MAIN);
     repo.change({ 'package.json': pkg({ vitest: '5.1.1', '--registry=http://evil.test': '1.0.0' }) });

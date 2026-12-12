@@ -1,5 +1,8 @@
 // New-dependency check: every package a PR adds must exist on npm and be named, with a reason, in the description.
 // Run: npm run check:deps   (compares package.json, including uncommitted changes, with origin/main)
+// Locally (npm run gates) this runs the working tree's copy. In CI the packages job runs the base
+// branch's copy from a second checkout, with the PR's checkout as the working directory, so the
+// PR's package.json is judged by rules the PR can't change. Read only package.json from the cwd.
 //
 // Code models suggest packages that don't exist, and attackers register those names ("slopsquatting").
 // A package that isn't on npm fails here at once. One that is on npm still needs a person: the PR
@@ -10,6 +13,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { WARN_CODE, c, fail, git, pass } from './lib.mjs';
 
 const SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
@@ -59,10 +63,13 @@ const npmError = (error) => {
   }
   return {};
 };
+// npm reads a project .npmrc from its working directory. Run it from this script's folder, not the
+// PR's checkout, so a PR's own .npmrc can't send it to a registry that says every name exists.
+const HERE = fileURLToPath(new URL('.', import.meta.url));
 const missing = [];
 for (const name of added) {
   try {
-    execFileSync('npm', ['view', name, 'name', '--json'], { stdio: 'pipe', encoding: 'utf8' });
+    execFileSync('npm', ['view', name, 'name', '--json'], { cwd: HERE, stdio: 'pipe', encoding: 'utf8' });
   } catch (error) {
     const { code, summary } = npmError(error);
     const stderr = String(error.stderr ?? '');
