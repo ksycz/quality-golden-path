@@ -104,7 +104,7 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 | Job | What it checks |
 |---|---|
 | Which gates apply | Code or docs-only, from the changed files |
-| Stage 0 · PR checks | PR title and description, names, no real payment data, size, tests kept, no checks switched off, secrets. Runs on every PR, docs included. It installs nothing and needs no other job, so it runs beside Stage 1, not before it |
+| Stage 0 · PR checks | PR title and description, names, no real payment data, size, tests kept, no checks switched off, secrets. The tests-kept and no-checks-switched-off guards run the base branch's copy of their script, so a PR can't change them to pass itself. Runs on every PR, docs included. It installs nothing and needs no other job, so it runs beside Stage 1, not before it |
 | Stage 0 · New packages | Every package the PR adds exists on npm and is named with a reason. Runs on every PR and installs nothing. Every job that runs `npm ci` waits for it, so a package it rejects is never installed and its code never runs. It runs the base branch's copy of the script, so a PR that changes the check is judged by the old one; the PR's own changes to it are tested in Stage 1 |
 | Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a `describe` naming it and its requirement |
 | Stage 2 · Evidence | Mutation testing on changed code; Tier 1 needs 80% |
