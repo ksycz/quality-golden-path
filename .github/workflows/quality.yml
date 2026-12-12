@@ -84,8 +84,9 @@ jobs:
         env:
           BASE_REF: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
-      # Fails when tests or assertions are removed, or a test is skipped, unless the description names
-      # who approved it. Mutation testing only runs on changed source files, so it never sees a tests-only PR.
+      # Fails when tests or assertions are removed, or a test is skipped, unless the description has the line
+      # "Test removed: <what and why>, approved by <name>". That line records why; a code owner's review
+      # on GitHub approves it. Mutation testing only runs on changed source files, so it never sees a tests-only PR.
       - name: No tests removed or skipped
         if: github.event_name == 'pull_request'
         run: |
