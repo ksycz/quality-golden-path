@@ -111,7 +111,7 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 | Stage 4 · End to end | A customer's day on the transfer page |
 | `gate · can this PR merge?` | Passes only when every stage that applies has passed |
 
-Stages 2 to 4 run in parallel after Stage 1. A full run takes about a minute.
+Stages 2 and 3 run in parallel after Stage 1; Stage 4 starts once smoke passes, so a service that doesn't start never reaches the slow browser stage. A full run takes about a minute.
 
 | Path | What it is |
 |---|---|
