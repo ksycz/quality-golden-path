@@ -44,13 +44,25 @@ describe('suppression guard: catches each kind of suppression comment', () => {
   it('fails on a suppression in a new file', () => {
     repo = scratchRepo(MAIN);
     repo.change({ 'scripts/new.mjs': '// @ts-ignore\nexport const x = 1;\n' });
-    expect(guard('')).toMatchObject({ code: 1 });
+    const result = guard('');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('scripts/new.mjs:1 @ts-ignore');
   });
 
   it('fails when a second copy of an existing suppression is added', () => {
     repo = scratchRepo(MAIN);
     repo.change({ 'src/limit.ts': withLine('  // eslint-disable-next-line no-console') });
-    expect(guard('')).toMatchObject({ code: 1 });
+    const result = guard('');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('src/limit.ts:4 eslint-disable-next-line no-console');
+  });
+
+  it('fails when an existing suppression is widened to the whole file', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'src/limit.ts': MAIN['src/limit.ts'].replace('// eslint-disable-next-line no-console', '/* eslint-disable */') });
+    const result = guard('');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('src/limit.ts:2 eslint-disable');
   });
 });
 
@@ -74,6 +86,13 @@ describe('suppression guard: leaves the rest alone', () => {
 }
 `,
     });
+    expect(guard('')).toMatchObject({ code: 0 });
+  });
+
+  it('passes when a file with a suppression is renamed', () => {
+    repo = scratchRepo(MAIN);
+    repo.remove('src/limit.ts');
+    repo.change({ 'src/limits.ts': MAIN['src/limit.ts'] });
     expect(guard('')).toMatchObject({ code: 0 });
   });
 
@@ -109,7 +128,9 @@ describe('suppression guard: approval in the PR description', () => {
   it('fails when the approval line names no approver', () => {
     repo = scratchRepo(MAIN);
     repo.change({ 'src/limit.ts': withLine('  // @ts-ignore') });
-    expect(guard('Suppression added: a generated file')).toMatchObject({ code: 1 });
+    const result = guard('Suppression added: a generated file');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('Suppression comments added');
   });
 
   it('only warns locally, where there is no description yet', () => {

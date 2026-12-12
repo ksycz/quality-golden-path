@@ -3,15 +3,17 @@
 // Run: npm run check:suppressions   (compares your branch, including uncommitted changes, with origin/main)
 //
 // An agent stuck on a red lint, type or mutation result can make it green with one comment instead of
-// a fix. This check reads the comments in the changed code files and counts the ones that start with a
+// a fix. This check reads the comments in the changed code files and finds the ones that start with a
 // suppression directive: eslint-disable (and its -line, -next-line forms), biome-ignore, the two
-// TypeScript ones (@ts-ignore, @ts-expect-error) and Stryker disable. More of a kind than where this branch left the base fails, unless
-// the description has a line "Suppression added: <what and why>, approved by <name>". The same words in
-// a string, a regex, a Markdown file or the middle of a comment's prose switch nothing off, so they don't count.
-// A suppression moved within or between changed files keeps the count, so it passes.
+// TypeScript ones (@ts-ignore, @ts-expect-error) and Stryker disable. A directive that wasn't there where
+// this branch left the base fails, unless the description has a line
+// "Suppression added: <what and why>, approved by <name>". The same words in a string, a regex, a Markdown
+// file or the middle of a comment's prose switch nothing off, so they don't count.
+// Directives are compared by their text: one moved within or between files passes, one changed or
+// widened (a next-line rule to a whole-file disable) counts as removed plus added, so it fails.
 
 import { existsSync, readFileSync } from 'node:fs';
-import { WARN_CODE, c, changedFilesWithLocal, fail, git, pass } from './lib.mjs';
+import { WARN_CODE, c, fail, git, pass } from './lib.mjs';
 
 const LINE = 'Suppression added: <what and why>, approved by <name>';
 const CODE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
@@ -61,11 +63,12 @@ function comments(src) {
   return found;
 }
 
-// The suppressions in one file: [{ kind, line }].
+// The suppressions in one file: [{ kind, text, line }]. The text is the whole directive, spaces trimmed,
+// so widening one (a next-line rule to a whole-file disable) counts as one removed and one added.
 const suppressions = (src) =>
   comments(src).flatMap(({ text, line }) => {
     const kind = DIRECTIVE.exec(text)?.[1];
-    return kind ? [{ kind, line }] : [];
+    return kind ? [{ kind, text: text.replace(/^[\s*]+|[\s*]+$/g, '').replace(/\s+/g, ' '), line }] : [];
   });
 
 // The base: where this branch left the base branch, so other people's merges don't count.
@@ -75,24 +78,32 @@ const readBase = (file) => (git('ls-tree', '--name-only', mergeBase, '--', file)
 // Now: the files on disk, so locally uncommitted and new files count too.
 const readNow = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
 
-const files = changedFilesWithLocal(base).filter((file) => CODE_FILE.test(file));
-const count = (list) => list.reduce((all, { kind }) => all.set(kind, (all.get(kind) ?? 0) + 1), new Map());
-const before = count(files.flatMap((file) => suppressions(readBase(file))));
-const nowList = files.flatMap((file) => suppressions(readNow(file)).map((found) => ({ ...found, file })));
-const now = count(nowList);
+// Every path that differs from the merge base, deleted and renamed ones included, so a suppression
+// moved to another file is found on both sides; plus new files git doesn't track yet.
+const files = [
+  ...new Set([
+    ...git('diff', '--name-only', '--no-renames', mergeBase).split('\n'),
+    ...git('ls-files', '--others', '--exclude-standard').split('\n'),
+  ]),
+].filter((file) => file && CODE_FILE.test(file));
 
-const added = [...now].filter(([kind, n]) => n > (before.get(kind) ?? 0));
+// Directives on the base, by text; each one found now uses one up, and what is left over is new.
+const left = new Map();
+for (const { text } of files.flatMap((file) => suppressions(readBase(file)))) left.set(text, (left.get(text) ?? 0) + 1);
+const added = files
+  .flatMap((file) => suppressions(readNow(file)).map((found) => ({ ...found, file })))
+  .filter(({ text }) => {
+    const n = left.get(text) ?? 0;
+    left.set(text, n - 1);
+    return n <= 0;
+  });
 if (added.length === 0) {
   pass(`${files.length} changed code files: no suppression comments added compared with ${base}`);
   process.exit(0);
 }
 
-const kinds = added.map(([kind, n]) => `${kind} ${before.get(kind) ?? 0} → ${n}`).join(', ');
-const where = nowList
-  .filter(({ kind }) => added.some(([k]) => k === kind))
-  .map(({ file, line, kind }) => `\n    - ${file}:${line} ${kind}`)
-  .join('');
-const what = `compared with ${base}: ${kinds}.\n  In the changed files:${where}`;
+const where = added.map(({ file, line, text }) => `\n    - ${file}:${line} ${text}`).join('');
+const what = `compared with ${base}: ${added.length} new.${where}`;
 const who = 'A code owner approves it in a GitHub review; the line in the description records who and why';
 // The PR description, in CI only. Locally there is no description yet.
 const body = process.env.PR_BODY;
