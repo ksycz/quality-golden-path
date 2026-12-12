@@ -201,7 +201,7 @@ jobs:
   # Evidence: do the tests actually catch bugs? Only runs after Stage 1 passes. It has no stage number:
   # it runs beside Stages 2 and 3, and neither waits for it.
   evidence:
-    name: "Beside Stages 2–3 · Evidence · mutation score ≥ 80% on changed code"
+    name: "Evidence · mutation score ≥ 80% on changed code"
     outputs:
       mutation: ${{ steps.summary.outputs.mutation }}
     needs: [changes, packages, fast]
@@ -340,7 +340,7 @@ jobs:
             echo "| Stage 1 · Fast | Lint, types, tests, every risk has a test | $(badge "$FAST") | ${TESTS:+tests $TESTS}${RISKS:+ · $RISKS} |"
             echo "| Stage 2 · Smoke | The real service starts and answers | $(badge "$SMOKE") | ${SMOKE_TESTS} |"
             echo "| Stage 3 · End to end | A customer's day on the transfer page, in Chromium | $(badge "$E2E") | ${E2E_TESTS} |"
-            echo "| Beside Stages 2–3 · Evidence | Mutation score on changed code, 80% needed | $(badge "$EVIDENCE") | $MUTATION |"
+            echo "| Evidence | Mutation score on changed code, 80% needed | $(badge "$EVIDENCE") | $MUTATION |"
             echo ""
             echo "Each stage's own section below has the detail: surviving mutants, and each Playwright test."
           } >> "$GITHUB_STEP_SUMMARY"

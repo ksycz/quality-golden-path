@@ -112,10 +112,10 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 | Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a `describe` naming it and its requirement |
 | Stage 2 · Smoke | The real service starts and answers |
 | Stage 3 · End to end | A customer's day on the transfer page |
-| Beside Stages 2–3 · Evidence | Mutation testing on changed code; Tier 1 needs 80% |
+| Evidence | Mutation testing on changed code; Tier 1 needs 80%. Starts after Stage 1, at the same time as Stages 2 and 3 |
 | `gate · can this PR merge?` | Passes only when every stage that applies has passed |
 
-Stage 2 (smoke) and Evidence (mutation testing) run in parallel after Stage 1; Stage 3 starts once smoke passes, so a service that doesn't start never reaches the slow browser stage. Evidence has no stage number because it runs beside Stages 2 and 3 and neither waits for it. A full run takes about a minute.
+Stage 2 (smoke) and Evidence (mutation testing) run in parallel after Stage 1; Stage 3 starts once smoke passes, so a service that doesn't start never reaches the slow browser stage. Evidence has no stage number because it runs at the same time as Stages 2 and 3 and neither waits for it. A full run takes about a minute.
 
 | Path | What it is |
 |---|---|

@@ -48,7 +48,7 @@ const STAGES = [
     ],
   },
   {
-    name: 'Beside Stages 2–3 · Evidence',
+    name: 'Evidence',
     gates: [
       {
         // Changed code only, as in CI: a new file's weak tests can't hide behind the rest of the repo's score.
