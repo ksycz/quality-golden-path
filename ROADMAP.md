@@ -19,7 +19,7 @@ In the order it landed.
 | 7 | Repo setting: required check | `gate` is a required check on `main`, accepted only from GitHub Actions, so a red gate blocks the merge |
 | 8 | ci: PR size warning | Warns above 400 changed lines; above 1,000 the PR needs a `Large PR:` reason. Moves, lockfiles and reports don't count, and refactors get no automatic exception. The Guide keeps refactors and behaviour changes in separate PRs |
 | 9 | Repo settings: security | Dependabot alerts on; workflows from outside contributors wait for approval; merged branches are deleted. Already on before: read-only workflow token, secret scanning with push protection |
-| 10 | Demo PR (pull request 9) | An agent adds a €2,000 single-transfer maximum with `<` instead of `<=`, and tests that mirror the code. Every line runs and every test is green, but mutation scores 75% and `gate` blocks the merge. It stays open, labelled "do not merge" |
+| 10 | Demo PR (pull request 9) | An agent adds a €2,000 single-transfer maximum with `<` instead of `<=`, and tests that mirror the code. Every line runs and every test is green, but mutation scores 75% and `gate` blocks the merge. It stayed open, labelled "do not merge", through the case-study presentation and was closed without merging on 12 December 2026; its branch is kept, and the release `v1.0-case-study` records the state that was shown |
 | 11 | ci: local gates like CI | `npm run gates` mutates only the code changed on the branch, including files not yet committed, so the laptop gives the same answer as CI |
 | 12 | chore(deps): test tooling | Vitest 5.1.1, and patched `minimatch` and `qs` through overrides. Dependabot alerts went from 9 (3 critical) to 0 |
 | 13 | test: smoke tests | A small HTTP API around the limit check (`npm start`), unit tests for its routing and input checks, and four Playwright API smoke tests against the running server. Stage 3 in CI, beside mutation |
@@ -37,6 +37,18 @@ In the order it landed.
 | 25 | fix: quality config and docs | The mutation bar is read from `quality.yml`; synthetic teams are named "Team …"; docs match the strategy |
 | 26 | ci: guard removed tests and new packages | Cheap checks fail a PR that removes or skips tests without a named approver, or adds a package that isn't on npm or isn't named with a reason. A boundary property test and a one-reason customer-id test |
 | 27 | feat: agent command guard | A Claude Code hook in the repo (`.claude/hooks/command-guard.ts`) blocks destructive commands before the agent runs them: lost git work, force pushes, pushes to `main`, `rm -rf` outside temporary folders, deleting Docker volumes, `DROP`/`TRUNCATE`, merging PRs, changes to pull request 9, and piping downloads into a shell. Tested on both sides: each blocked command has a safe look-alike that must stay allowed |
+| 28 | docs: learning notes on the guard | `docs/learning/`: how Claude Code hooks work, and what mutation testing found in the guard's first tests |
+| 29 | ci: mutation-test the agent hooks | Mutation testing covers `.claude/hooks/` as well as `src/`, so a change to the guard needs tests that catch real mistakes |
+| 30 | refactor: one card and IBAN detector | The payment-data scan and its tests share one `findPaymentData()` in `scripts/payment-data.mjs` |
+| 31 | fix: gates check the Definition of Tested | A `describe` must name both the risk and its requirement; the PR description needs the Tier 1 section on a code change and "Not tested, and why" on every PR |
+| 32 | ci: Stage 0 · PR checks | "Cheap checks" renamed to Stage 0 · PR checks, the name CI, the README and `npm run gates` now share |
+| 33 | fix: the requirement is the oracle | The Guide says to ask when a requirement is unclear and never to change one to fit the code; `.claude/settings.json` denies agents Edit and Write on `requirements/`, and `CODEOWNERS` asks the owner to review it |
+| 34 | feat: transfer maximum | One transfer is at most €10,000.00 (REQ-TL-7, in its own file), and a broken limit from our own system is a system error, not a rejection (REQ-TL-8). REQ-TL-6 stays the demo's |
+| 35 | fix: payment scan checks IBANs properly | IBANs are checked with their MOD 97 check digits and country length, card numbers stuck to letters are found, and the scan runs on docs-only PRs too |
+| 36 | fix: test guard gaps | The removed-tests check compares tests by name, ignores comments and strings, counts every skip form, and reads the runner configs. A code owner's review approves a removal |
+| 37 | docs: one wording for approvals | The Guide, the PR template, the README and the scripts say the same thing about who approves a test removal |
+| 38 | feat: guard protects requirements | The command guard also blocks shell commands that change `requirements/` (a redirect, `sed -i`, `tee`, `cp`, `mv`, `rm`, `git checkout`), which the settings' deny rule can't see |
+| 39 | fix: IBANs next to letters | The payment scan finds IBANs stuck to letters, followed by a letter in the other case, and in groups split by dots or hyphens |
 
 ## Next
 

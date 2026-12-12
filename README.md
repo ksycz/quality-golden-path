@@ -10,11 +10,11 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 
 ## Start here: the demo
 
-[Pull request 9](https://github.com/ksycz/quality-golden-path/pull/9) is the demo. A coding agent added a rule, "a single transfer may be at most €2,000.00", wrote `<` where the rule needs `<=`, and wrote tests that check what its code does. It stays open on purpose, labelled "do not merge". Since then, `main` has its own maximum for one transfer, €10,000.00 (REQ-TL-7 in `requirements/transfer-maximum.md`). The demo's €2,000.00 rule, REQ-TL-6, exists only in pull request 9.
+[Pull request 9](https://github.com/ksycz/quality-golden-path/pull/9) is the demo. A coding agent added a rule, "a single transfer may be at most €2,000.00", wrote `<` where the rule needs `<=`, and wrote tests that check what its code does. It was never merged: it stayed open, labelled "do not merge", through the case-study presentation, and was closed on 12 December 2026. Its page and its red checks are still there, and its branch `feat/single-transfer-max` is kept. The release [`v1.0-case-study`](https://github.com/ksycz/quality-golden-path/releases/tag/v1.0-case-study) records the repo and the pull request's checks as they were shown. Since then, `main` has its own maximum for one transfer, €10,000.00 (REQ-TL-7 in `requirements/transfer-maximum.md`). The demo's €2,000.00 rule, REQ-TL-6, exists only in pull request 9.
 
-1. **The merge panel:** every test passes and every new line runs, yet `gate · can this PR merge?` is required and red.
+1. **The checks:** every test passes and every new line runs, yet `gate · can this PR merge?` is required and red.
 2. **The run's Summary page:** mutation testing on the changed code scores 75% against a bar of 80%, and lists the surviving mutants. The one on line 13 (`<` changed to `<=`) is the real bug: a transfer of exactly €2,000.00 is rejected.
-3. **Try the fix yourself.** You work in a separate folder, so pull request 9 stays red for the next reader. You need Git, Node 22 (see `.nvmrc`) and a coding agent, such as Claude Code.
+3. **Try the fix yourself.** You work in a separate folder, so the demo branch stays as it is for the next reader. You need Git, Node 22 (see `.nvmrc`) and a coding agent, such as Claude Code.
 
    Put the PR's code in its own folder and see the gate fail:
 
@@ -28,7 +28,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 
    Start your coding agent in `demo-fix` (for Claude Code, run `claude`) and give it one sentence: *"Fix the failing gate, follow AGENTS.md."* The Guide sends it to the requirement, so it should add tests for €2,000.00 (allowed) and €2,000.01 (rejected), see the first one fail, and change `<` to `<=` on line 13.
 
-   Check its work with `npm run gates`: you want "13 of 13 gates passed", with mutation at 80% or above. Keep the fix local: don't push it, so pull request 9 stays red for the next reader. When you're done, remove the copy: `cd ../quality-golden-path && git worktree remove --force ../demo-fix`.
+   Check its work with `npm run gates`: you want "13 of 13 gates passed", with mutation at 80% or above. Keep the fix local: don't push it, so the demo branch stays as it is for the next reader. When you're done, remove the copy: `cd ../quality-golden-path && git worktree remove --force ../demo-fix`.
 
 ## How this maps to the strategy
 
@@ -52,6 +52,8 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 | `AGENTS.md` | **The Guide**: the rules every coding agent (and person) follows here |
 | `CLAUDE.md` | Imports `AGENTS.md`, plus Claude Code specifics. One Guide, many agents |
 | `.claude/skills/writing-tests/` | A skill: how to write a test from the requirement, with a bad and a good example |
+| `.claude/hooks/command-guard.ts` | The agent command guard, switched on in `.claude/settings.json`: blocks destructive shell commands and shell writes to `requirements/` before a coding agent runs them. Tested in `tests/command-guard.test.ts` |
+| `docs/learning/` | Learning notes: Claude Code hooks, and mutation testing on the guard |
 | `.github/pull_request_template.md` | Requirement, risks touched and test intent on every code change; "How to test locally" and "Not tested, and why" on every PR |
 | `smoke/`, `e2e/` | Playwright: API smoke tests against the running service, and a customer's day on the transfer page in Chromium |
 | `dashboard/` | Builds the dashboard page from synthetic data in `dashboard/data.json` |
@@ -85,7 +87,7 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run check:title -- "feat: x"` | Checks a PR title against Conventional Commits | <1 s |
 | `npm run check:description -- body.md` | Checks a PR description against the PR template: every section filled in, "How to test locally" with this change's own steps, and on a code change the Tier 1 requirement, risks touched and test intent; on every PR what was not tested, and why | <1 s |
 | `npm run mutation` | Mutation testing on all code; report in `reports/mutation/index.html` | ~5 s here |
-| `npm run mutation:changed` | Mutation testing only on `src/` files changed vs `origin/main`, including uncommitted and new files. This is what `gates` and CI run | varies |
+| `npm run mutation:changed` | Mutation testing only on the files `stryker.config.mjs` mutates (`src/`, `.claude/hooks/`, `scripts/payment-data.mjs`) that changed vs `origin/main`, including uncommitted and new files. This is what `gates` and CI run | varies |
 | `npm run risk-coverage` | Tier 1 Risk Coverage from a full mutation run: per risk in `risks.yml`, the mutants in the code its tests run and how many the suite catches. A risk counts at 80% or more. Not a gate; the dashboard's numbers stay synthetic | ~25 s |
 | `npm run gates` | Everything above, in CI's stages: Stage 0 PR checks (names, payment data, secrets, size, tests kept, packages), then Stage 1 and the rest. One PASS/FAIL/SKIP report; on failure it shows only what broke | ~10 s here |
 
@@ -121,7 +123,7 @@ Stages 2 to 4 run in parallel after Stage 1. A full run takes about a minute.
 
 ## Built here, and only described
 
-**Built and running:** the Guide, every gate above, branch protection on `main`, the demo PR, the transfer page and its API, the dashboard and Risk Coverage from a real mutation run.
+**Built and running:** the Guide, every gate above, branch protection on `main`, the agent command guard, the demo PR (closed, its branch kept), the transfer page and its API, the dashboard and Risk Coverage from a real mutation run.
 
 **Described in the strategy, not built here:** the same Playwright journeys running against production on a schedule, with results and alerts in the team's existing monitoring; switching gates on by Risk Tier (this repo has one Tier 1 service, so every gate runs); nightly runs (here `npm run risk-coverage` runs by hand); the AI Advisor; canary releases; contract tests; tiering per change. The dashboard's numbers are synthetic.
 
