@@ -1,5 +1,6 @@
 // The test guard (scripts/test-guard.mjs): a PR may not remove tests or assertions, or skip a test,
-// unless the description names the person who approved it. Run against a throwaway repo, as CI runs it.
+// unless the description records why and who approved it; the approval itself is a code owner's review
+// on GitHub. Run against a throwaway repo, as CI runs it.
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { scratchRepo, type ScratchRepo } from './scratch-repo';

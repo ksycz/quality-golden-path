@@ -38,4 +38,4 @@ The daily limit and the total sent today come from our own system, not from the 
 
 ## Out of scope
 
-Currency conversion, time zones and when "today" starts, per-transfer limits. The caller passes in the total already sent today.
+Currency conversion, time zones and when "today" starts. The maximum for one transfer is in `requirements/transfer-maximum.md` (REQ-TL-7). The caller passes in the total already sent today.
