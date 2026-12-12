@@ -123,3 +123,25 @@ describe('New-packages check: runs before any job installs packages', () => {
     expect(jobs.gate).toMatch(/^\s+for result in .*"\$PACKAGES"/m);
   });
 });
+
+describe('New-packages check: a dashboard publish by hand installs only code from main', () => {
+  // The dashboard workflow runs npm ci. Its normal trigger waits for a passing Quality gates run on main,
+  // which includes the check; a run started by hand must not install a branch that never passed it.
+  const workflow = readFileSync(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
+  const build = workflow.split(/^ {2}(?=[\w-]+:\s*$)/m).find((text) => text.startsWith('build:')) ?? '';
+  /** The build job's if: condition, folded onto one line, split at each "||". */
+  const clauses = (build.match(/^ {4}if: >-\n((?: {6}.*\n)+)/m)?.[1] ?? '')
+    .replace(/\s+/g, ' ')
+    .split('||')
+    .map((clause) => clause.trim());
+
+  it('the build job installs packages', () => {
+    expect(build).toMatch(/^\s+run: npm ci\b/m);
+  });
+
+  it('a run by hand builds only from main', () => {
+    const byHand = clauses.filter((clause) => clause.includes("'workflow_dispatch'"));
+    expect(byHand).not.toEqual([]);
+    for (const clause of byHand) expect(clause).toContain("github.ref == 'refs/heads/main'");
+  });
+});
