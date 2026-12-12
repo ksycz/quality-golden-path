@@ -49,6 +49,7 @@ In the order it landed.
 | 37 | docs: one wording for approvals | The Guide, the PR template, the README and the scripts say the same thing about who approves a test removal |
 | 38 | feat: guard protects requirements | The command guard also blocks shell commands that change `requirements/` (a redirect, `sed -i`, `tee`, `cp`, `mv`, `rm`, `git checkout`), which the settings' deny rule can't see |
 | 39 | fix: IBANs next to letters | The payment scan finds IBANs stuck to letters, followed by a letter in the other case, and in groups split by dots or hyphens |
+| 40 | ci: installs wait for the package check | The new-packages check moves to its own Stage 0 job, and every job that runs `npm ci` waits for it, so a made-up or unnamed package is never installed. The other PR checks still run beside the tests |
 
 ## Next
 

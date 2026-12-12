@@ -1,8 +1,9 @@
 // Runs every quality gate locally and prints one test-report summary.
 // Run: npm run gates
 //
-// Same gates as CI: Stage 0 (PR checks), which runs whatever else fails, then Stage 1 (fast checks),
-// then Stage 2 (mutation testing), Stage 3 (smoke tests) and Stage 4 (end-to-end tests),
+// Same gates as CI: Stage 0 (PR checks), which runs whatever else fails, and the new-packages check,
+// which every later stage needs, as every CI job that installs packages waits for it. Then Stage 1
+// (fast checks), then Stage 2 (mutation testing), Stage 3 (smoke tests) and Stage 4 (end-to-end tests),
 // each only if Stage 1 passed. Each gate's own output is hidden unless it fails,
 // so a green run is one short table and a red run shows exactly what broke.
 
@@ -21,8 +22,12 @@ const STAGES = [
       { script: 'check:secrets', label: 'No tokens or keys (gitleaks)' },
       { script: 'check:size', label: 'PR size', detail: RESULT.size },
       { script: 'check:tests', label: 'No tests removed or skipped' },
-      { script: 'check:deps', label: 'New packages exist on npm' },
     ],
+  },
+  {
+    // Its own job in CI, before any install: a failure here stops Stage 1 and the rest.
+    name: 'Stage 0 · New packages',
+    gates: [{ script: 'check:deps', label: 'New packages exist on npm' }],
   },
   {
     name: 'Stage 1 · Fast',
@@ -84,15 +89,15 @@ const startAll = Date.now();
 
 console.log(`\n${c.bold('QUALITY GATES')}  ${c.dim('· Tier 1 · same checks as CI')}\n`);
 
-let stageFailed = false;
+let stageFailed = ''; // the name of the stage that stopped the later ones
 for (const stage of STAGES) {
   console.log(c.dim(`  ${stage.name}`));
   const stageStart = results.length;
   for (const gate of stage.gates) {
-    // A later stage only runs when the earlier one passed, as in CI.
+    // A later stage only runs when the earlier ones passed, as in CI.
     if (stageFailed) {
       results.push({ ...gate, status: 'SKIP' });
-      console.log(`  ${c.inverseAmber(' SKIP ')}  ${gate.label.padEnd(WIDTH)} ${c.dim('needs Stage 1 to pass')}`);
+      console.log(`  ${c.inverseAmber(' SKIP ')}  ${gate.label.padEnd(WIDTH)} ${c.dim(`needs ${stageFailed} to pass`)}`);
       continue;
     }
     const start = Date.now();
@@ -127,7 +132,7 @@ for (const stage of STAGES) {
       console.log(c.dim(`      │ Full output: npm run ${gate.script}`));
     }
   }
-  if (!stage.besideStage1 && results.slice(stageStart).some((r) => r.status === 'FAIL')) stageFailed = true;
+  if (!stage.besideStage1 && results.slice(stageStart).some((r) => r.status === 'FAIL')) stageFailed ||= stage.name;
   console.log('');
 }
 

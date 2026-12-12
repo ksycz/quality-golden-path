@@ -1,5 +1,6 @@
 # Quality gates for every pull request and every push to main.
-# Order: Stage 0 (PR checks) runs at once, beside the rest. Work out which gates apply → Stage 1 (fast)
+# Order: Stage 0 (PR checks) runs at once, beside the rest, except the new-packages check, which every
+# job that installs packages waits for. Work out which gates apply → Stage 1 (fast)
 # → Stages 2 (mutation), 3 (smoke) and 4 (e2e) side by side
 # → one final "gate" result.
 # Only "gate" is a required check on main, so one name covers every job that applies to the change.
@@ -52,7 +53,7 @@ jobs:
 
   # Checks that cost seconds, so they run on every change, docs included.
   cheap:
-    name: "Stage 0 · PR checks · PR title and description, names, payment data, size, tests kept, new packages, secrets"
+    name: "Stage 0 · PR checks · PR title and description, names, payment data, size, tests kept, secrets"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,18 +96,27 @@ jobs:
         env:
           BASE_REF: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
-      # Every package the PR adds must exist on npm and be named in the description with a reason.
+      # gitleaks looks for tokens, keys and passwords in the changes.
+      - name: Secrets scan
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Every package the PR adds must exist on npm and be named in the description with a reason.
+  # Its own job, because every job that runs "npm ci" waits for it: a package it rejects is never
+  # installed, so its code can't run when a test imports it. Node built-ins only; installs nothing.
+  packages:
+    name: "Stage 0 · New packages · exist on npm and are named, before anything is installed"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
       - name: New packages exist on npm and are named
         if: github.event_name == 'pull_request'
         run: node scripts/new-dependency.mjs
         env:
           BASE_REF: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
-      # gitleaks looks for tokens, keys and passwords in the changes.
-      - name: Secrets scan
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   # Stage 1: everything that runs in under a minute. Skipped for docs-only changes.
   fast:
@@ -114,7 +124,7 @@ jobs:
     outputs:
       tests: ${{ steps.summary.outputs.tests }}
       risks: ${{ steps.summary.outputs.risks }}
-    needs: changes
+    needs: [changes, packages]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -146,7 +156,7 @@ jobs:
     name: "Stage 2 · Evidence · mutation score ≥ 80% on changed code"
     outputs:
       mutation: ${{ steps.summary.outputs.mutation }}
-    needs: [changes, fast]
+    needs: [changes, packages, fast]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -171,7 +181,7 @@ jobs:
     name: "Stage 3 · Smoke · the real service starts and answers"
     outputs:
       smoke: ${{ steps.summary.outputs.smoke }}
-    needs: [changes, fast]
+    needs: [changes, packages, fast]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -195,7 +205,7 @@ jobs:
     name: "Stage 4 · End to end · a customer's day on the transfer page"
     outputs:
       e2e: ${{ steps.summary.outputs.e2e }}
-    needs: [changes, fast]
+    needs: [changes, packages, fast]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -231,7 +241,7 @@ jobs:
     # .github/rulesets/main.json), so renaming it means changing the ruleset in the same step.
     # Skipped jobs count as passed; failed or cancelled ones don't.
     name: "gate · can this PR merge?"
-    needs: [changes, cheap, fast, evidence, smoke, e2e]
+    needs: [changes, cheap, packages, fast, evidence, smoke, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -241,6 +251,7 @@ jobs:
           CODE: ${{ needs.changes.outputs.code }}
           CHANGES: ${{ needs.changes.result }}
           CHEAP: ${{ needs.cheap.result }}
+          PACKAGES: ${{ needs.packages.result }}
           FAST: ${{ needs.fast.result }}
           EVIDENCE: ${{ needs.evidence.result }}
           SMOKE: ${{ needs.smoke.result }}
@@ -255,7 +266,7 @@ jobs:
           badge() {
             case "$1" in
               success) echo "🟢 PASS" ;;
-              skipped) [ "$CODE" = "false" ] && echo "⚪ SKIP · docs-only change" || echo "⚪ SKIP · an earlier stage failed" ;;
+              skipped) [ "$CODE" = "false" ] && echo "⚪ SKIP · docs-only change" || echo "⚪ SKIP · an earlier stage or the new-packages check failed" ;;
               *)       echo "🔴 FAIL ($1)" ;;
             esac
           }
@@ -266,7 +277,8 @@ jobs:
             echo "| Stage | What it checks | Result | Detail |"
             echo "|---|---|---|---|"
             echo "| Which gates apply | Code or docs-only, from the changed files (never the PR title) | $(badge "$CHANGES") | $([ "$CODE" = "true" ] && echo "code change: every gate runs" || echo "docs only: heavy gates skipped") |"
-            echo "| Stage 0 · PR checks | PR title and description, name guard, no real payment data, PR size, no tests removed, new packages exist and are named, secret scan | $(badge "$CHEAP") | |"
+            echo "| Stage 0 · PR checks | PR title and description, name guard, no real payment data, PR size, no tests removed, secret scan | $(badge "$CHEAP") | |"
+            echo "| Stage 0 · New packages | New packages exist on npm and are named; every install waits for it | $(badge "$PACKAGES") | |"
             echo "| Stage 1 · Fast | Lint, types, tests, every risk has a test | $(badge "$FAST") | ${TESTS:+tests $TESTS}${RISKS:+ · $RISKS} |"
             echo "| Stage 2 · Evidence | Mutation score on changed code, 80% needed | $(badge "$EVIDENCE") | $MUTATION |"
             echo "| Stage 3 · Smoke | The real service starts and answers | $(badge "$SMOKE") | ${SMOKE_TESTS} |"
@@ -275,7 +287,7 @@ jobs:
             echo "Each stage's own section below has the detail: surviving mutants, and each Playwright test."
           } >> "$GITHUB_STEP_SUMMARY"
           # Fail the required check if any job failed or was cancelled; skipped is fine.
-          for result in "$CHANGES" "$CHEAP" "$FAST" "$EVIDENCE" "$SMOKE" "$E2E"; do
+          for result in "$CHANGES" "$CHEAP" "$PACKAGES" "$FAST" "$EVIDENCE" "$SMOKE" "$E2E"; do
             if [ "$result" = "failure" ] || [ "$result" = "cancelled" ]; then
               echo "::error::A quality gate failed. See the Summary table."
               exit 1
