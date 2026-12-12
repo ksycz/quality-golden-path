@@ -113,7 +113,7 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
       # Fails when the PR adds a comment that switches a check off (eslint-disable, biome-ignore, @ts-ignore,
       # @ts-expect-error, Stryker disable), unless the description has the line
-      # "Suppression added: <what and why>, approved by <name>". A code owner's review on GitHub approves it.
+      # "Suppression added: <what>: <why>, approved by <name>". A code owner's review on GitHub approves it.
       # Runs the base branch's copy, as the test guard does. A base branch without the guard yet (the PR
       # that adds it) skips it with a notice: the PR's own copy is never trusted to judge the PR.
       - name: No checks switched off · suppression comments
