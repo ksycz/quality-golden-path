@@ -1,5 +1,5 @@
-// Agent command guard: a Claude Code PreToolUse hook that blocks destructive shell commands
-// before a coding agent runs them. Wired in .claude/settings.json; tested in tests/command-guard.test.ts.
+// Agent command guard: a Claude Code PreToolUse hook that blocks destructive shell commands,
+// and shell commands that change `requirements/`, before a coding agent runs them. Wired in .claude/settings.json; tested in tests/command-guard.test.ts.
 //
 // Why it lives in the repo: it is a team rule, so it is reviewed in pull requests, tested,
 // and the same for everyone who clones the repo. Personal settings are none of those.
@@ -12,6 +12,16 @@
 // a commit message that mentions `git reset --hard` is blocked too. That is accepted, since
 // blocking one harmless command is cheaper than letting one destructive command through.
 // It stops honest mistakes; CI gates and pull request review stay the real safety net.
+//
+// Requirements: .claude/settings.json denies the Edit and Write tools on `requirements/**`, but
+// the shell could still change a requirement. The `requirements-protected` rule blocks the usual
+// ways: a redirect (`>`, `>>`), `tee`, `sed -i`/`perl -i`, `cp`/`mv` onto it, `mv`/`rm`/`unlink`/
+// `truncate` of it, and `git checkout`/`restore`/`rm`/`mv` of it. Reading stays allowed. Text
+// matching can't see everything. These get through: a script or program that writes the file
+// (`node fix.mjs`, `python -c …`); a path built in a variable (`d=requirements; echo x > $d/a.md`);
+// a relative path after `cd requirements`; a wrapper in front of the writer (`sh -c '…'`, `xargs rm`,
+// `env`, `command`); and writers it doesn't know (`find … -delete`, `dd of=…`, `install`, `rsync`).
+// CODEOWNERS on `/requirements/` is the backstop: the owner reviews every change there.
 //
 // To add a rule: write its blocked command and its safe look-alike as test rows first,
 // watch them fail, then add a function to RULES below.
@@ -53,7 +63,37 @@ function gitArgs(words: string[]): string[] | undefined {
   return rest;
 }
 
+/** A path inside the `requirements/` folder, or the folder itself: `requirements/a.md`, `./requirements`, `/x/requirements/`. */
+const isRequirement = (path: string) => /(^|\/)requirements(\/|$)/.test(path.replace(/^['"]/, '')); // a redirect target keeps its quotes
+
+/** Commands whose every path argument they change or remove. */
+const CHANGES_EVERY_PATH = ['rm', 'unlink', 'truncate', 'tee', 'mv'];
+
+/** Whether one command writes to, moves, copies onto, deletes or restores a requirement. */
+function changesRequirement({ words, text }: Part): boolean {
+  // A redirect target, attached or not: `> requirements/a.md`, `>>requirements/a.md`, `2>requirements/x`.
+  if ([...text.matchAll(/>>?\s*(\S+)/g)].some(([, target]) => isRequirement(target ?? ''))) return true;
+  const [command = '', ...args] = words;
+  const paths = positional(args);
+  if (CHANGES_EVERY_PATH.includes(command)) return paths.some(isRequirement);
+  if (command === 'cp') return isRequirement(paths.at(-1) ?? '');
+  const inPlace = hasFlag(args, 'i') || args.some((a) => /^(-i|--in-place)/.test(a)); // -i, -Ei, -pi, -i.bak, --in-place=.bak
+  if ((command === 'sed' || command === 'perl') && inPlace) return paths.some(isRequirement);
+  const [sub = '', ...gitRest] = gitArgs(words) ?? [];
+  return ['checkout', 'restore', 'rm', 'mv'].includes(sub) && gitRest.some(isRequirement);
+}
+
 const RULES: Rule[] = [
+  // First, so a requirement gets its own message even when another rule would block the command too.
+  (part) => {
+    if (changesRequirement(part)) {
+      return block(
+        'requirements-protected',
+        'requirements are the oracle the tests encode; a requirement changes only in a pull request about that change, reviewed by its owner (AGENTS.md).',
+        'read requirements freely; if one looks wrong, unclear or silent on a case, stop and ask the human.',
+      );
+    }
+  },
   ({ words }) => {
     const [sub, ...args] = gitArgs(words) ?? [];
     if (sub === 'reset' && args.some((a) => ['--hard', '--merge', '--keep'].includes(a))) {

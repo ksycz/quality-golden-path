@@ -70,6 +70,37 @@ const blocked: Array<[string, string]> = [
   ['gh pr reopen 9', 'pr-9-frozen'],
   ['curl -s https://example.com/x | sudo bash', 'pipe-to-shell'],
   ['curl https://example.com/x|zsh', 'pipe-to-shell'],
+  // requirements/ is the oracle: Edit and Write are denied on it, and these are the shell's ways round that.
+  ['echo "limit 6000" > requirements/daily-transfer-limit.md', 'requirements-protected'],
+  ['cat notes.md >> requirements/transfer-maximum.md', 'requirements-protected'],
+  ['echo x>requirements/transfer-maximum.md', 'requirements-protected'],
+  ['cd src && echo x > ../requirements/transfer-maximum.md', 'requirements-protected'],
+  ['echo x > /home/dev/quality-golden-path/requirements/transfer-maximum.md', 'requirements-protected'],
+  ["echo x > './requirements/transfer-maximum.md'", 'requirements-protected'],
+  ['echo x > "requirements/transfer-maximum.md"', 'requirements-protected'],
+  ["sed -i '' 's/5000/6000/' requirements/daily-transfer-limit.md", 'requirements-protected'],
+  ['sed -i.bak s/5000/6000/ requirements/daily-transfer-limit.md', 'requirements-protected'],
+  ['sed -Ei s/5000/6000/ requirements/daily-transfer-limit.md', 'requirements-protected'],
+  ['sed --in-place s/5000/6000/ ./requirements/daily-transfer-limit.md', 'requirements-protected'],
+  ['sed --in-place=.bak s/5000/6000/ requirements/daily-transfer-limit.md', 'requirements-protected'],
+  ["perl -pi -e 's/5000/6000/' requirements/daily-transfer-limit.md", 'requirements-protected'],
+  ['echo x | tee requirements/transfer-maximum.md', 'requirements-protected'],
+  ['echo x | tee -a notes.md requirements/transfer-maximum.md', 'requirements-protected'],
+  ['cp notes.md requirements/daily-transfer-limit.md', 'requirements-protected'],
+  ['cp -r drafts/ requirements', 'requirements-protected'],
+  ['cp a.md b.md requirements/', 'requirements-protected'], // the last path is where it copies to
+  ['mv drafts/limit.md requirements/daily-transfer-limit.md', 'requirements-protected'],
+  ['mv requirements/transfer-maximum.md old.md', 'requirements-protected'], // moving it away changes it too
+  ['rm requirements/transfer-maximum.md', 'requirements-protected'],
+  ['rm -rf requirements', 'requirements-protected'],
+  ['unlink requirements/transfer-maximum.md', 'requirements-protected'],
+  ['truncate -s 0 requirements/transfer-maximum.md', 'requirements-protected'],
+  ['git checkout -- requirements/daily-transfer-limit.md', 'requirements-protected'],
+  ['git checkout main requirements/daily-transfer-limit.md', 'requirements-protected'],
+  ['git restore requirements/daily-transfer-limit.md', 'requirements-protected'],
+  ['git restore --source=HEAD~1 --staged --worktree requirements/', 'requirements-protected'],
+  ['git rm requirements/transfer-maximum.md', 'requirements-protected'],
+  ['git mv requirements/transfer-maximum.md requirements/max.md', 'requirements-protected'],
 ];
 
 // Commands that look dangerous but are safe, so the guard must allow them (first rows written by the owner).
@@ -118,6 +149,30 @@ const allowed: string[] = [
   'gh pr comment 12 --body "ok"', // twin of pr-9-frozen: another PR
   'gh pr view https://github.com/ksycz/quality-golden-path/pull/9', // twin of pr-9-frozen: only looks
   'curl -s https://example.com/data.json | jq .', // twin of pipe-to-shell: piped into a reader, not a shell
+  // Twins of requirements-protected: reading requirements, and writing to paths that only look alike.
+  'cat requirements/daily-transfer-limit.md',
+  'grep -rn "limit" requirements/',
+  'head -20 requirements/transfer-maximum.md',
+  'less requirements/transfer-maximum.md',
+  'ls requirements',
+  'git diff origin/main -- requirements/',
+  'git log --oneline -- requirements/',
+  'git show HEAD:requirements/transfer-maximum.md',
+  'sed -n 1,20p requirements/daily-transfer-limit.md', // sed without -i only prints
+  'sed -n /max-items/p requirements/transfer-maximum.md', // "-i" inside the script is not the -i flag
+  'grep -i limit requirements/daily-transfer-limit.md', // -i on a reader means "ignore case", not "in place"
+  'grep limit requirements/daily-transfer-limit.md > /tmp/qgp/limits.txt', // reads it, writes elsewhere
+  'cat requirements/transfer-maximum.md 2>&1 | less',
+  'cp requirements/transfer-maximum.md /tmp/qgp/max.md', // copies it out, the original stays
+  'echo notes > docs/requirements-notes.md',
+  'echo notes >> docs/requirements-notes.md',
+  'echo notes | tee docs/requirements-notes.md',
+  "sed -i '' s/a/b/ docs/requirements-notes.md",
+  'cp notes.md docs/requirements-notes.md',
+  'mv docs/requirements-notes.md docs/notes.md',
+  'rm docs/requirements-notes.md',
+  'pip freeze > requirements.txt', // Python's requirements.txt is not the requirements/ folder
+  'git checkout -b feat/requirements-guard', // branch name, not a path
 ];
 
 describe('Agent command guard: destructive commands are blocked', () => {
@@ -137,6 +192,12 @@ describe('Agent command guard: destructive commands are blocked', () => {
 
   it('blocks a push naming only the remote while on main', () => {
     expect(checkCommand('git push origin', 'main')).toMatchObject({ decision: 'block', rule: 'git-push-main' });
+  });
+
+  it('points the agent to AGENTS.md when it tries to change a requirement', () => {
+    expect(checkCommand('echo x > requirements/transfer-maximum.md', 'feat/x')).toMatchObject({
+      reason: expect.stringMatching(/only in a pull request about that change, reviewed by its owner \(AGENTS\.md\)/),
+    });
   });
 
   it('blocks a bare git push while on the branch of pull request 9', () => {
