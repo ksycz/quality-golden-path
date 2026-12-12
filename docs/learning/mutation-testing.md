@@ -18,7 +18,7 @@ The score is killed ÷ all mutants. This repo's gate is **80% on changed code** 
 
 ## The case: the agent command guard
 
-The guard ([`.claude/hooks/command-guard.ts`](../../.claude/hooks/command-guard.ts)) had 49 green tests, a clean type check and a clean lint. The mutation gate reported "no source code changed", because Stryker only mutates `src/`. So we ran it on the guard by hand:
+The guard ([`.claude/hooks/command-guard.ts`](../../.claude/hooks/command-guard.ts)) had 49 green tests, a clean type check and a clean lint. The mutation gate reported "no source code changed", because Stryker then mutated only `src/`. (Since then `stryker.config.mjs` also mutates `.claude/hooks/` and `scripts/payment-data.mjs`, so the gate covers the guard on every PR that changes it.) So we ran it on the guard by hand:
 
 ```bash
 npx stryker run --mutate .claude/hooks/command-guard.ts

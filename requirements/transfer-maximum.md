@@ -23,4 +23,4 @@ All amounts are whole **cents** (integers), as in the daily limit.
 
 ## About the IDs
 
-REQ-TL-6 is not used here on purpose. It is the €2,000.00 rule in pull request 9, the demo, which stays open and is never merged. An ID is never reused for a different rule, so REQ-TL-6 means only that demo rule, wherever you read it.
+REQ-TL-6 is not used here on purpose. It is the €2,000.00 rule in pull request 9, the demo, which was closed without merging. An ID is never reused for a different rule, so REQ-TL-6 means only that demo rule, wherever you read it.
