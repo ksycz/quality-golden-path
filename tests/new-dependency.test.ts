@@ -108,7 +108,7 @@ describe('New-packages check: runs before any job installs packages', () => {
     // A second checkout of the base commit into its own folder, without git credentials.
     const steps = (jobs.packages ?? '').split(/^ {6}- /m);
     const trusted = steps.find((step) => /^\s+path: trusted$/m.test(step)) ?? '';
-    expect(trusted).toMatch(/^uses: actions\/checkout@/);
+    expect(trusted).toMatch(/^\s*uses: actions\/checkout@/m);
     expect(trusted).toMatch(/^\s+ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}$/m);
     expect(trusted).toMatch(/^\s+persist-credentials: false$/m);
     // The script runs from that folder, with the PR's checkout as the working directory: the PR's package.json, the base's rules.
