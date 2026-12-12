@@ -9,6 +9,7 @@ risks:
   - id: RISK-A
     description: Something goes wrong.
     requirement: REQ-1
+    likelihood: medium
 `;
 
 let repo: ScratchRepo;
@@ -49,7 +50,38 @@ describe('risk check: a describe names each risk and its requirement', () => {
   });
 
   it('asks only for the risk when risks.yml gives it no requirement', () => {
-    repo = scratchRepo({ 'risks.yml': 'risks:\n  - id: RISK-A\n', 'tests/a.test.ts': "describe('RISK-A: the rule', () => {});" });
+    repo = scratchRepo({ 'risks.yml': 'risks:\n  - id: RISK-A\n    likelihood: low\n', 'tests/a.test.ts': "describe('RISK-A: the rule', () => {});" });
     expect(repo.run('risk-check.mjs').code).toBe(0);
+  });
+});
+
+describe('risk check: each risk has a likelihood, so the list can be ranked', () => {
+  const TEST_FILE = "describe('RISK-A · REQ-1: the rule', () => {});";
+  const risks = (likelihood: string) => `
+risks:
+  - id: RISK-A
+    description: Something goes wrong.
+    requirement: REQ-1
+${likelihood}
+`;
+  const run = (likelihood: string) => {
+    repo = scratchRepo({ 'risks.yml': risks(likelihood), 'tests/a.test.ts': TEST_FILE });
+    return repo.run('risk-check.mjs');
+  };
+
+  it.each(['low', 'medium', 'high'])('passes a risk whose likelihood is %s', (value) => {
+    expect(run(`    likelihood: ${value}`).code).toBe(0);
+  });
+
+  it.each([
+    ['', 'no likelihood'],
+    ['    likelihood:', 'an empty likelihood'],
+    ['    likelihood: High', 'a value in another case'],
+    ['    likelihood: higher', 'a value that is not low, medium or high'],
+    ['    # likelihood: high', 'a likelihood only in a comment'],
+  ])('fails a risk with %j (%s), naming it', (line) => {
+    const result = run(line);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('Risks without a likelihood of low, medium or high: RISK-A');
   });
 });
