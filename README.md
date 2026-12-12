@@ -83,13 +83,14 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run check:secrets` | Runs gitleaks for tokens, keys and passwords before you push. Shows SKIP if gitleaks isn't installed (`brew install gitleaks`); CI always scans | <1 s |
 | `npm run check:size` | Counts changed lines against `origin/main`: warns above 400, fails above 1,000 unless the PR says why. Moves, lockfiles and reports don't count | <1 s |
 | `npm run check:tests` | Compares the tests the runners load with `origin/main`, by name, plus `expect()` assertions and skips: a test gone (a rename counts as removed plus added), fewer assertions or more skips fail in CI. A code owner's review approves the change; a `Test removed:` line in the PR description records why. A loosened assertion keeps every count: mutation testing and the review catch it | <1 s |
+| `npm run check:suppressions` | Fails in CI when the branch adds a comment that switches a check off: `eslint-disable`, `biome-ignore`, `@ts-ignore`, `@ts-expect-error` or `// Stryker disable`, counted in the comments of changed code files against `origin/main`. The same words in strings or docs don't count. A code owner's review approves one; a `Suppression added: <what>: <why>, approved by <name>` line in the PR description records why, and a line without a reason counts for nothing | <1 s |
 | `npm run check:deps` | Every package added to `package.json` must exist on npm and be named in the PR with a reason. In CI it runs before anything is installed, from the base branch's copy of the script | ~1 s |
 | `npm run check:title -- "feat: x"` | Checks a PR title against Conventional Commits | <1 s |
 | `npm run check:description -- body.md` | Checks a PR description against the PR template: every section filled in, "How to test locally" with this change's own steps, and on a code change the Tier 1 requirement, risks touched and test intent; on every PR what was not tested, and why | <1 s |
 | `npm run mutation` | Mutation testing on all code; report in `reports/mutation/index.html` | ~5 s here |
 | `npm run mutation:changed` | Mutation testing only on the files `stryker.config.mjs` mutates (`src/`, `.claude/hooks/`, `scripts/payment-data.mjs`) that changed vs `origin/main`, including uncommitted and new files. This is what `gates` and CI run | varies |
 | `npm run risk-coverage` | Tier 1 Risk Coverage from a full mutation run: per risk in `risks.yml`, the mutants in the code its tests run and how many the suite catches. A risk counts at 80% or more. Not a gate; the dashboard's numbers stay synthetic | ~25 s |
-| `npm run gates` | Everything above, in CI's stages: Stage 0 PR checks (names, payment data, secrets, size, tests kept) and the new-packages check, then Stage 1 and the rest; a failed new-packages check skips them, as in CI. One PASS/FAIL/SKIP report; on failure it shows only what broke | ~10 s here |
+| `npm run gates` | Everything above, in CI's stages: Stage 0 PR checks (names, payment data, secrets, size, tests kept, no checks switched off) and the new-packages check, then Stage 1 and the rest; a failed new-packages check skips them, as in CI. One PASS/FAIL/SKIP report; on failure it shows only what broke | ~10 s here |
 
 ```bash
 npm run gates                       # run every gate locally before opening a PR
@@ -103,7 +104,7 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 | Job | What it checks |
 |---|---|
 | Which gates apply | Code or docs-only, from the changed files |
-| Stage 0 · PR checks | PR title and description, names, no real payment data, size, tests kept, secrets. Runs on every PR, docs included. It installs nothing and needs no other job, so it runs beside Stage 1, not before it |
+| Stage 0 · PR checks | PR title and description, names, no real payment data, size, tests kept, no checks switched off, secrets. The tests-kept and no-checks-switched-off guards run the base branch's copy of their script, so a PR can't change them to pass itself. Runs on every PR, docs included. It installs nothing and needs no other job, so it runs beside Stage 1, not before it |
 | Stage 0 · New packages | Every package the PR adds exists on npm and is named with a reason. Runs on every PR and installs nothing. Every job that runs `npm ci` waits for it, so a package it rejects is never installed and its code never runs. It runs the base branch's copy of the script, so a PR that changes the check is judged by the old one; the PR's own changes to it are tested in Stage 1 |
 | Stage 1 · Fast | Lint, types, example and property-based tests, every risk has a `describe` naming it and its requirement |
 | Stage 2 · Evidence | Mutation testing on changed code; Tier 1 needs 80% |
@@ -111,7 +112,7 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 | Stage 4 · End to end | A customer's day on the transfer page |
 | `gate · can this PR merge?` | Passes only when every stage that applies has passed |
 
-Stages 2 to 4 run in parallel after Stage 1. A full run takes about a minute.
+Stages 2 and 3 run in parallel after Stage 1; Stage 4 starts once smoke passes, so a service that doesn't start never reaches the slow browser stage. A full run takes about a minute.
 
 | Path | What it is |
 |---|---|

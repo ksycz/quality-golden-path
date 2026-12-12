@@ -9,16 +9,17 @@ test('the service starts and reports healthy', async ({ request }) => {
   expect(await response.json()).toEqual({ status: 'ok' });
 });
 
-test('RISK-TL-BOUNDARY: a transfer that reaches the limit exactly is approved', async ({ request }) => {
-  const response = await request.post('/transfers/decision', { data: { amountCents: 500_000, sentTodayCents: 0 } });
-  expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual({ status: 'approved', remainingTodayCents: 0 });
-});
-
-test('RISK-TL-PARTIAL: one cent over the limit is rejected and nothing is used up', async ({ request }) => {
-  const response = await request.post('/transfers/decision', { data: { amountCents: 2, sentTodayCents: 499_999 } });
-  expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual({ status: 'rejected', reason: 'LIMIT_EXCEEDED', remainingTodayCents: 1 });
+// One ordinary transfer through the real server: sent, recorded, and read back. The limit rules
+// (RISK-TL-BOUNDARY, RISK-TL-PARTIAL) are proven in tests/ and e2e/, not here.
+test('one valid transfer is sent and counted against today', async ({ request }) => {
+  // A new customer each run: locally Playwright may reuse a running server, which remembers today's transfers.
+  const customer = `smoke-${Date.now().toString(36)}`;
+  const sent = await request.post('/transfers', { data: { customer, amount: '25.00' } });
+  expect(sent.status()).toBe(200);
+  // REQ-TL-5: the default daily limit is €5,000.00, so €4,975.00 is left after €25.00.
+  expect(await sent.json()).toMatchObject({ status: 'approved', leftToday: '€4,975.00' });
+  const today = await request.get(`/transfers/today?customer=${customer}`);
+  expect(await today.json()).toEqual({ leftToday: '€4,975.00' });
 });
 
 test('a broken request gets a clear 400, not a crash', async ({ request }) => {
