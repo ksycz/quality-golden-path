@@ -26,6 +26,7 @@ const STAGES = [
   },
   {
     // Its own job in CI, before any install: a failure here stops Stage 1 and the rest.
+    // Here it runs the working tree's script; CI runs the base branch's copy, so a PR can't change it to pass.
     name: 'Stage 0 · New packages',
     gates: [{ script: 'check:deps', label: 'New packages exist on npm' }],
   },
