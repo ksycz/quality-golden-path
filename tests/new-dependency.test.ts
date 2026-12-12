@@ -1,6 +1,7 @@
 // The new-dependency check (scripts/new-dependency.mjs): every package a PR adds must exist on npm
 // and be named in the description with a reason. Run against a throwaway repo, as CI runs it.
 // Two tests ask the real npm registry, as CI does; they need a network connection.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { scratchRepo, type ScratchRepo } from './scratch-repo';
 
@@ -70,5 +71,46 @@ describe('new-dependency check', () => {
     const result = check();
     expect(result.code).toBe(79);
     expect(result.output).toContain('CI will fail unless the PR description has a line');
+  });
+});
+
+describe('New-packages check: runs before any job installs packages', () => {
+  // npm ci installs every package in package-lock.json, and a test that imports one runs its code.
+  // So a package the check would reject must never be installed: every job that installs waits for the check.
+  const workflow = readFileSync(new URL('../.github/workflows/quality.yml', import.meta.url), 'utf8');
+  /** The text of each job in the workflow, keyed by its id. */
+  const jobs = Object.fromEntries(
+    workflow
+      .split(/^ {2}(?=[\w-]+:\s*$)/m)
+      .slice(1)
+      .map((text) => [text.slice(0, text.indexOf(':')), text]),
+  );
+  /** The job ids a job waits for, from "needs: x" or "needs: [x, y]". */
+  const needs = (id: string) =>
+    (jobs[id]?.match(/^ {4}needs: \[?([^\]\n]*)\]?$/m)?.[1] ?? '').split(',').map((name) => name.trim()).filter(Boolean);
+  const installers = Object.keys(jobs).filter((id) => /^\s+run: npm ci\b/m.test(jobs[id]));
+
+  it('runs in its own job, which installs nothing', () => {
+    expect(jobs.packages).toMatch(/^\s+run: node scripts\/new-dependency\.mjs$/m);
+    expect(jobs.packages).not.toMatch(/npm ci|npm install|setup-node/);
+  });
+
+  it('runs only once: the other PR checks no longer run it', () => {
+    expect(jobs.cheap).not.toMatch(/new-dependency/);
+  });
+
+  it('every job that runs npm ci waits for it', () => {
+    expect(installers).toEqual(expect.arrayContaining(['fast', 'evidence', 'smoke', 'e2e']));
+    for (const id of installers) expect({ id, needs: needs(id) }).toEqual({ id, needs: expect.arrayContaining(['packages']) });
+  });
+
+  it('the other PR checks hold back no job that installs', () => {
+    for (const id of installers) expect({ id, needs: needs(id) }).toEqual({ id, needs: expect.not.arrayContaining(['cheap']) });
+  });
+
+  it('the final gate waits for it and fails when it fails', () => {
+    expect(needs('gate')).toContain('packages');
+    expect(jobs.gate).toMatch(/^\s+PACKAGES: \$\{\{ needs\.packages\.result \}\}$/m);
+    expect(jobs.gate).toMatch(/^\s+for result in .*"\$PACKAGES"/m);
   });
 });
