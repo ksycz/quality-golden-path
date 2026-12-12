@@ -46,7 +46,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 |---|---|
 | `requirements/daily-transfer-limit.md` | The requirement: the source of truth for every test |
 | `requirements/transfer-maximum.md` | The maximum for one transfer, €10,000.00. REQ-TL-6 is left out on purpose: it is the demo's rule in pull request 9 |
-| `risks.yml` | The risk list, each risk with a likelihood (low, medium or high); its impact is the service's tier. Tests name the risk they prove |
+| `risks.yml` | The risk list, each risk with a likelihood: high if seen in this repo, medium with no evidence yet or seen elsewhere, low if prevented by design and never seen. Impact comes from the tier in `quality.yml`. Tests name the risk they prove |
 | `src/transfer-limit.ts` | `decideTransfer()`: approve or reject a transfer |
 | `tests/` | Example tests from the requirement, plus property-based tests |
 | `AGENTS.md` | **The Guide**: the rules every coding agent (and person) follows here |

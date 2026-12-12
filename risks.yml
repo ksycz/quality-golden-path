@@ -1,11 +1,12 @@
 # Risk list for this service. Tests reference these IDs in their names.
 # A risk counts towards Risk Coverage only if its tests kill the mutants in the code they cover.
-# Each risk has a likelihood (low, medium or high), so the list can be ranked. Impact isn't repeated per
-# risk: it is the service's tier below (Tier 1, money moves), the same for every risk here.
-# A likelihood comes from evidence: an incident, a bug found in review, a test that caught it. The reason
-# is written beside it; "no evidence yet" means the value is a placeholder until someone confirms it.
+# Each risk has a likelihood, so the list can be ranked. Impact isn't listed per risk: it comes from the
+# service's tier, declared in quality.yml, the same for every risk here.
+# Likelihood, with the reason written beside it:
+#   high:   seen in this repo (an incident, a review finding or a demo PR)
+#   medium: no evidence yet, or seen in similar code elsewhere
+#   low:    prevented by design and never seen
 service: transfer-limit
-tier: 1
 risks:
   - id: RISK-TL-BOUNDARY
     description: A transfer exactly at the limit is wrongly rejected, or one cent over is wrongly approved.

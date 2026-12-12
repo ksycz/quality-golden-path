@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { fail, pass, trackedTextFiles } from './lib.mjs';
 
 // Each risk from risks.yml: "  - id: RISK-TL-BOUNDARY" and, in the same entry, "    requirement: REQ-TL-1"
-// and "    likelihood: high". Impact isn't listed per risk: it is the service's tier, at the top of the file.
+// and "    likelihood: high". Impact isn't listed per risk: it comes from the tier in quality.yml.
 const risks = readFileSync('risks.yml', 'utf8')
   .split(/^\s*-\s*(?=id:)/m)
   .slice(1)
