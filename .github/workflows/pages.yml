@@ -1,8 +1,11 @@
 # Publishes the dashboard to GitHub Pages: https://ksycz.github.io/quality-golden-path/
 # Runs after the "Quality gates" workflow passes on a push to main, or by hand from the Actions tab on main.
-# It publishes the exact commit that passed, so what gets published passed every gate on main.
+# After Quality gates it publishes the exact commit that passed. A run by hand builds the tip of main,
+# which got there through a pull request that passed the required gate.
 # workflow_run has no paths filter, so every merge that passes the gate republishes the dashboard.
-# GitHub only starts it from this file as it is on main (the default branch).
+# GitHub starts workflow_run only from this file as it is on main (the default branch). A run by hand uses
+# the file from the branch it was started on, so the main-only check below stops accidental runs; the
+# github-pages environment, which deploys only from main, stops the rest.
 name: Dashboard on GitHub Pages
 run-name: Publish the dashboard
 
