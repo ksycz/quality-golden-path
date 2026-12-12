@@ -68,7 +68,7 @@ Ideas worth doing once the above is in place. Each needs more than this repo has
 
 - **Tiering per change.** Pick the gates from the Risk Tier of the files touched, not of the whole repo.
 - **Contract tests.** Need a second service to agree a contract with.
-- **Flaky test quarantine.** Move a flaky test out of the required gate automatically, with an owner and a deadline to fix it.
+- **Flaky test quarantine.** The pipeline spots a flaky test and proposes to quarantine it, for example by opening a PR or an issue. Quarantine is a skip, so a code owner approves it, as for any skipped test, and it names an owner and an end date to fix the test by.
 - **AI Advisor.** An AI reviewer that comments on PRs, checked against a set of known good and bad PRs before anyone relies on it. It advises; a person still approves.
 - **Canary release.** Send a small share of real traffic to a new version and roll back on errors. Needs a real deployment.
 - **Accessibility checks.** Run @axe-core/playwright on the transfer page in Stage 4, so a missing label or poor contrast fails the PR.
