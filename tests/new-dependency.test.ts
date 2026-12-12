@@ -12,7 +12,7 @@ const MAIN = { 'package.json': pkg({ vitest: '5.1.1' }) };
 const MADE_UP = 'qgp-transfer-limit-helpers-that-do-not-exist';
 
 let repo: ScratchRepo;
-const check = (prBody?: string) => repo.run('new-dependency.mjs', prBody);
+const check = (prBody?: string, env?: NodeJS.ProcessEnv) => repo.run('new-dependency.mjs', prBody, env);
 afterEach(() => repo.cleanUp());
 
 describe('new-dependency check', () => {
@@ -39,6 +39,15 @@ describe('new-dependency check', () => {
     repo = scratchRepo(MAIN);
     repo.change({ 'package.json': pkg({ vitest: '5.1.1', [MADE_UP]: '1.0.0' }) });
     const result = check(`New dependency: ${MADE_UP}: formats the limit`);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain(`${MADE_UP} does not exist on npm`);
+  });
+
+  it('gives the same reason under "npm run -s", which silences npm\'s own messages', () => {
+    // npm run -s check:deps (how npm run gates runs it) hands npm_config_loglevel=silent to the npm it starts.
+    repo = scratchRepo(MAIN);
+    repo.change({ 'package.json': pkg({ vitest: '5.1.1', [MADE_UP]: '1.0.0' }) });
+    const result = check(`New dependency: ${MADE_UP}: formats the limit`, { npm_config_loglevel: 'silent' });
     expect(result.code).toBe(1);
     expect(result.output).toContain(`${MADE_UP} does not exist on npm`);
   });
@@ -112,5 +121,27 @@ describe('New-packages check: runs before any job installs packages', () => {
     expect(needs('gate')).toContain('packages');
     expect(jobs.gate).toMatch(/^\s+PACKAGES: \$\{\{ needs\.packages\.result \}\}$/m);
     expect(jobs.gate).toMatch(/^\s+for result in .*"\$PACKAGES"/m);
+  });
+});
+
+describe('New-packages check: a dashboard publish by hand installs only code from main', () => {
+  // The dashboard workflow runs npm ci. Its normal trigger waits for a passing Quality gates run on main,
+  // which includes the check; a run started by hand must not install a branch that never passed it.
+  const workflow = readFileSync(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
+  const build = workflow.split(/^ {2}(?=[\w-]+:\s*$)/m).find((text) => text.startsWith('build:')) ?? '';
+  /** The build job's if: condition, folded onto one line, split at each "||". */
+  const clauses = (build.match(/^ {4}if: >-\n((?: {6}.*\n)+)/m)?.[1] ?? '')
+    .replace(/\s+/g, ' ')
+    .split('||')
+    .map((clause) => clause.trim());
+
+  it('the build job installs packages', () => {
+    expect(build).toMatch(/^\s+run: npm ci\b/m);
+  });
+
+  it('a run by hand builds only from main', () => {
+    const byHand = clauses.filter((clause) => clause.includes("'workflow_dispatch'"));
+    expect(byHand).not.toEqual([]);
+    for (const clause of byHand) expect(clause).toContain("github.ref == 'refs/heads/main'");
   });
 });
