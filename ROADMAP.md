@@ -50,6 +50,7 @@ In the order it landed.
 | 38 | feat: guard protects requirements | The command guard also blocks shell commands that change `requirements/` (a redirect, `sed -i`, `tee`, `cp`, `mv`, `rm`, `git checkout`), which the settings' deny rule can't see |
 | 39 | fix: IBANs next to letters | The payment scan finds IBANs stuck to letters, followed by a letter in the other case, and in groups split by dots or hyphens |
 | 40 | ci: installs wait for the package check | The new-packages check moves to its own Stage 0 job, and every job that runs `npm ci` waits for it, so a made-up or unnamed package is never installed. The other PR checks still run beside the tests |
+| 41 | fix: package check gaps | The dashboard publishes by hand only from main, so it never installs a branch that skipped the new-packages check. Under `npm run -s` the check still says a missing package does not exist on npm |
 
 ## Next
 
