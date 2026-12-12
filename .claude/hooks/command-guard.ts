@@ -62,22 +62,22 @@ function gitArgs(words: string[]): string[] | undefined {
 }
 
 /** A path inside the `requirements/` folder, or the folder itself: `requirements/a.md`, `./requirements`, `/x/requirements/`. */
-const isRequirement = (path: string) => /(^|\/)requirements(\/|$)/.test(path.replace(/^['"]+|['"]+$/g, ''));
+const isRequirement = (path: string) => /(^|\/)requirements(\/|$)/.test(path.replace(/^['"]/, '')); // a redirect target keeps its quotes
 
 /** Commands whose every path argument they change or remove. */
-const CHANGES_EVERY_PATH = ['rm', 'rmdir', 'unlink', 'truncate', 'tee', 'mv'];
+const CHANGES_EVERY_PATH = ['rm', 'unlink', 'truncate', 'tee', 'mv'];
 
 /** Whether one command writes to, moves, copies onto, deletes or restores a requirement. */
 function changesRequirement({ words, text }: Part): boolean {
   // A redirect target, attached or not: `> requirements/a.md`, `>>requirements/a.md`, `2>requirements/x`.
-  if ([...text.matchAll(/>>?\s*(\S+)/g)].some((m) => isRequirement(m[1]))) return true;
-  const [command, ...args] = words;
+  if ([...text.matchAll(/>>?\s*(\S+)/g)].some(([, target]) => isRequirement(target ?? ''))) return true;
+  const [command = '', ...args] = words;
   const paths = positional(args);
   if (CHANGES_EVERY_PATH.includes(command)) return paths.some(isRequirement);
   if (command === 'cp') return isRequirement(paths.at(-1) ?? '');
   const inPlace = hasFlag(args, 'i') || args.some((a) => /^(-i|--in-place)/.test(a)); // -i, -Ei, -pi, -i.bak, --in-place=.bak
   if ((command === 'sed' || command === 'perl') && inPlace) return paths.some(isRequirement);
-  const [sub, ...gitRest] = gitArgs(words) ?? [];
+  const [sub = '', ...gitRest] = gitArgs(words) ?? [];
   return ['checkout', 'restore', 'rm', 'mv'].includes(sub) && gitRest.some(isRequirement);
 }
 

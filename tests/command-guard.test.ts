@@ -77,6 +77,7 @@ const blocked: Array<[string, string]> = [
   ['cd src && echo x > ../requirements/transfer-maximum.md', 'requirements-protected'],
   ['echo x > /home/dev/quality-golden-path/requirements/transfer-maximum.md', 'requirements-protected'],
   ["echo x > './requirements/transfer-maximum.md'", 'requirements-protected'],
+  ['echo x > "requirements/transfer-maximum.md"', 'requirements-protected'],
   ["sed -i '' 's/5000/6000/' requirements/daily-transfer-limit.md", 'requirements-protected'],
   ['sed -i.bak s/5000/6000/ requirements/daily-transfer-limit.md', 'requirements-protected'],
   ['sed -Ei s/5000/6000/ requirements/daily-transfer-limit.md', 'requirements-protected'],
@@ -87,6 +88,7 @@ const blocked: Array<[string, string]> = [
   ['echo x | tee -a notes.md requirements/transfer-maximum.md', 'requirements-protected'],
   ['cp notes.md requirements/daily-transfer-limit.md', 'requirements-protected'],
   ['cp -r drafts/ requirements', 'requirements-protected'],
+  ['cp a.md b.md requirements/', 'requirements-protected'], // the last path is where it copies to
   ['mv drafts/limit.md requirements/daily-transfer-limit.md', 'requirements-protected'],
   ['mv requirements/transfer-maximum.md old.md', 'requirements-protected'], // moving it away changes it too
   ['rm requirements/transfer-maximum.md', 'requirements-protected'],
@@ -157,6 +159,8 @@ const allowed: string[] = [
   'git log --oneline -- requirements/',
   'git show HEAD:requirements/transfer-maximum.md',
   'sed -n 1,20p requirements/daily-transfer-limit.md', // sed without -i only prints
+  'sed -n /max-items/p requirements/transfer-maximum.md', // "-i" inside the script is not the -i flag
+  'grep -i limit requirements/daily-transfer-limit.md', // -i on a reader means "ignore case", not "in place"
   'grep limit requirements/daily-transfer-limit.md > /tmp/qgp/limits.txt', // reads it, writes elsewhere
   'cat requirements/transfer-maximum.md 2>&1 | less',
   'cp requirements/transfer-maximum.md /tmp/qgp/max.md', // copies it out, the original stays
