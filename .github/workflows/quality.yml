@@ -261,6 +261,11 @@ jobs:
     needs: [changes, packages, fast, smoke]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    # The whole job takes 42-59 s in CI: about 25-32 s installing Chromium and its system libraries,
+    # 4-6 s for the tests. 10 minutes leaves room for a cold npm cache and a slow Chromium or apt
+    # download, and stops a hung browser or server long before GitHub's 6-hour default. The tests
+    # themselves are capped at 2 minutes by --global-timeout in scripts/e2e.mjs.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
