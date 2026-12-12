@@ -1,4 +1,5 @@
-// Test guard: fails a PR that removes a test or an assertion, or skips one, unless the description names who approved it.
+// Test guard: fails a PR that removes a test or an assertion, or skips one, unless the description records why and who approved it.
+// The approval itself is a code owner's review on GitHub; the description line records why.
 // Run: npm run check:tests   (compares your branch, including uncommitted changes, with origin/main)
 //
 // An agent stuck on a red test can make it green by deleting, loosening or skipping it. The mutation gate
