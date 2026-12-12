@@ -13,8 +13,8 @@ export interface ScratchRepo {
   change(files: Record<string, string>): void;
   /** Deletes a file, as a change on top of main. */
   remove(path: string): void;
-  /** Runs scripts/<script> in the repo, with the PR description in PR_BODY when one is given. */
-  run(script: string, prBody?: string): { code: number | null; output: string };
+  /** Runs scripts/<script> in the repo, with the PR description in PR_BODY when one is given, plus any `extraEnv`. */
+  run(script: string, prBody?: string, extraEnv?: NodeJS.ProcessEnv): { code: number | null; output: string };
   /** Runs any Node file in the repo, with `input` on standard input, the way a Claude Code hook is run. */
   runFile(file: string, input: string): { code: number | null; stdout: string; stderr: string };
   /** Deletes the repo. */
@@ -40,9 +40,9 @@ export function scratchRepo(files: Record<string, string>): ScratchRepo {
   return {
     change: write,
     remove: (path) => rmSync(join(dir, path)),
-    run: (script, prBody) => {
+    run: (script, prBody, extraEnv = {}) => {
       // Only what the scripts need from this machine, so CI's own variables can't leak in.
-      const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, BASE_REF: 'main', NO_COLOR: '1' };
+      const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, BASE_REF: 'main', NO_COLOR: '1', ...extraEnv };
       if (prBody !== undefined) env.PR_BODY = prBody;
       const result = spawnSync('node', [join(SCRIPTS, script)], { cwd: dir, env, encoding: 'utf8' });
       return { code: result.status, output: result.stdout + result.stderr };

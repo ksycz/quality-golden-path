@@ -12,7 +12,7 @@ const MAIN = { 'package.json': pkg({ vitest: '5.1.1' }) };
 const MADE_UP = 'qgp-transfer-limit-helpers-that-do-not-exist';
 
 let repo: ScratchRepo;
-const check = (prBody?: string) => repo.run('new-dependency.mjs', prBody);
+const check = (prBody?: string, env?: NodeJS.ProcessEnv) => repo.run('new-dependency.mjs', prBody, env);
 afterEach(() => repo.cleanUp());
 
 describe('new-dependency check', () => {
@@ -39,6 +39,15 @@ describe('new-dependency check', () => {
     repo = scratchRepo(MAIN);
     repo.change({ 'package.json': pkg({ vitest: '5.1.1', [MADE_UP]: '1.0.0' }) });
     const result = check(`New dependency: ${MADE_UP}: formats the limit`);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain(`${MADE_UP} does not exist on npm`);
+  });
+
+  it('gives the same reason under "npm run -s", which silences npm\'s own messages', () => {
+    // npm run -s check:deps (how npm run gates runs it) hands npm_config_loglevel=silent to the npm it starts.
+    repo = scratchRepo(MAIN);
+    repo.change({ 'package.json': pkg({ vitest: '5.1.1', [MADE_UP]: '1.0.0' }) });
+    const result = check(`New dependency: ${MADE_UP}: formats the limit`, { npm_config_loglevel: 'silent' });
     expect(result.code).toBe(1);
     expect(result.output).toContain(`${MADE_UP} does not exist on npm`);
   });
