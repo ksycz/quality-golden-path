@@ -105,15 +105,27 @@ jobs:
   # Every package the PR adds must exist on npm and be named in the description with a reason.
   # Its own job, because every job that runs "npm ci" waits for it: a package it rejects is never
   # installed, so its code can't run when a test imports it. Node built-ins only; installs nothing.
+  # The check's code comes from the base branch, not the PR, so a PR can't change scripts/ to pass
+  # itself. A PR that changes the check is judged by the old version here; its unit tests still run
+  # on the PR's code in Stage 1. Locally, npm run gates runs the working tree's copy.
   packages:
     name: "Stage 0 · New packages · exist on npm and are named, before anything is installed"
     runs-on: ubuntu-latest
     steps:
+      # The PR's files: its package.json, and the full history to find where it left the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
+      - name: Check out the check's code from the base branch
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted
+          persist-credentials: false
+      # Runs in the PR's checkout: the PR's package.json, judged by the base branch's rules.
       - name: New packages exist on npm and are named
         if: github.event_name == 'pull_request'
-        run: node scripts/new-dependency.mjs
+        run: node trusted/scripts/new-dependency.mjs
         env:
           BASE_REF: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
