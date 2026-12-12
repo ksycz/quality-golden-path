@@ -46,7 +46,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 |---|---|
 | `requirements/daily-transfer-limit.md` | The requirement: the source of truth for every test |
 | `requirements/transfer-maximum.md` | The maximum for one transfer, €10,000.00. REQ-TL-6 is left out on purpose: it is the demo's rule in pull request 9 |
-| `risks.yml` | The risk list. Tests name the risk they prove |
+| `risks.yml` | The risk list, each risk with a likelihood (low, medium or high); its impact is the service's tier. Tests name the risk they prove |
 | `src/transfer-limit.ts` | `decideTransfer()`: approve or reject a transfer |
 | `tests/` | Example tests from the requirement, plus property-based tests |
 | `AGENTS.md` | **The Guide**: the rules every coding agent (and person) follows here |
@@ -77,7 +77,7 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run e2e` | End-to-end tests: Playwright drives the transfer page in Chromium through a customer's day. Shows SKIP if Chromium isn't installed (`npx playwright install chromium`); CI always runs them | ~5 s |
 | `npm run typecheck` | Checks TypeScript types without building anything | ~1 s |
 | `npm run lint` | ESLint: likely bugs and unused code | ~1 s |
-| `npm run check:risks` | Fails if a risk in `risks.yml` has no `describe` naming the risk and its requirement ID | <1 s |
+| `npm run check:risks` | Fails if a risk in `risks.yml` has no `describe` naming the risk and its requirement ID, or no likelihood of low, medium or high | <1 s |
 | `npm run check:names` | Fails if a word from the hashed deny list appears in any file | <1 s |
 | `npm run check:data` | Fails on real-looking card numbers (Luhn) or IBANs (check digits and country length), in any file, docs included. Payment providers' documented test values, listed in `scripts/payment-data.mjs`, pass | <1 s |
 | `npm run check:secrets` | Runs gitleaks for tokens, keys and passwords before you push. Shows SKIP if gitleaks isn't installed (`brew install gitleaks`); CI always scans | <1 s |
