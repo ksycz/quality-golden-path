@@ -13,7 +13,7 @@ const MAIN = {
 `,
   'README.md': '# Readme\n',
 };
-const APPROVED = 'Suppression added: a generated file the linter cannot parse, approved by Katarzyna';
+const APPROVED = 'Suppression added: src/limit.ts: a generated file the linter cannot parse, approved by Katarzyna';
 
 let repo: ScratchRepo;
 const guard = (prBody?: string) => repo.run('suppression-guard.mjs', prBody);
@@ -125,6 +125,30 @@ describe('suppression guard: approval in the PR description', () => {
     expect(result.output).toContain('a generated file the linter cannot parse, approved by Katarzyna');
   });
 
+  // The line names what is switched off, then why: "Suppression added: <what>: <why>, approved by <name>".
+  it.each`
+    case                                | line
+    ${'no reason'}                      | ${'Suppression added: src/limit.ts, approved by ksycz'}
+    ${'an empty reason'}                | ${'Suppression added: src/limit.ts:, approved by ksycz'}
+    ${'a reason of whitespace only'}    | ${'Suppression added: src/limit.ts:   , approved by ksycz'}
+    ${'a reason of punctuation only'}   | ${'Suppression added: src/limit.ts: - , approved by ksycz'}
+    ${'a reason but nothing named'}     | ${'Suppression added: : a generated file, approved by ksycz'}
+  `('fails when the approval line has $case', ({ line }) => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'src/limit.ts': withLine('  // @ts-ignore') });
+    const result = guard(`## What and why\n\n${line}\n`);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('Suppression added: <what>: <why>, approved by <name>');
+  });
+
+  it('passes with a reason that has commas and a path with a line number', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'src/limit.ts': withLine('  // @ts-ignore') });
+    const result = guard('Suppression added: src/limit.ts:4: the type is wrong upstream, fixed in v2, approved by ksycz');
+    expect(result.code).toBe(79);
+    expect(result.output).toContain('the type is wrong upstream, fixed in v2');
+  });
+
   it('fails when the approval line names no approver', () => {
     repo = scratchRepo(MAIN);
     repo.change({ 'src/limit.ts': withLine('  // @ts-ignore') });
@@ -138,6 +162,6 @@ describe('suppression guard: approval in the PR description', () => {
     repo.change({ 'src/limit.ts': withLine('  // @ts-ignore') });
     const result = guard();
     expect(result.code).toBe(79);
-    expect(result.output).toContain('Suppression added: <what and why>, approved by <name>');
+    expect(result.output).toContain('Suppression added: <what>: <why>, approved by <name>');
   });
 });

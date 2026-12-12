@@ -7,7 +7,7 @@
 // suppression directive: eslint-disable (and its -line, -next-line forms), biome-ignore, the two
 // TypeScript ones (@ts-ignore, @ts-expect-error) and Stryker disable. A directive that wasn't there where
 // this branch left the base fails, unless the description has a line
-// "Suppression added: <what and why>, approved by <name>". The same words in a string, a regex, a Markdown
+// "Suppression added: <what>: <why>, approved by <name>", with both <what> and <why> written out. The same words in a string, a regex, a Markdown
 // file or the middle of a comment's prose switch nothing off, so they don't count.
 // Directives are compared by their text: one moved within or between files passes, one changed or
 // widened (a next-line rule to a whole-file disable) counts as removed plus added, so it fails.
@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { WARN_CODE, c, fail, git, pass } from './lib.mjs';
 
-const LINE = 'Suppression added: <what and why>, approved by <name>';
+const LINE = 'Suppression added: <what>: <why>, approved by <name>';
 const CODE_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 // The directive a comment starts with, after "//", "/*" or "/**" and spaces.
 const DIRECTIVE = /^\s*\**\s*(eslint-disable|biome-ignore|@ts-ignore|@ts-expect-error|Stryker disable)\b/;
@@ -107,7 +107,13 @@ const what = `compared with ${base}: ${added.length} new.${where}`;
 const who = 'A code owner approves it in a GitHub review; the line in the description records who and why';
 // The PR description, in CI only. Locally there is no description yet.
 const body = process.env.PR_BODY;
-const approval = body?.match(/^\s*Suppression added:\s*(\S.*\bapproved by\s+\S.*)$/im)?.[1];
+// An approval names what is switched off, then after ": " why, then who approved it. A line without a
+// reason ("Suppression added: src/a.ts, approved by ksycz") approves nothing: the why is what the reviewer reads.
+const hasWords = (text) => /[\p{L}\p{N}]/u.test(text);
+const approval = [...(body ?? '').matchAll(/^\s*Suppression added:\s*(.*?),\s*approved by\s+(\S.*)$/gim)]
+  .map((m) => ({ line: m[0].trim(), parts: /^(.*?):(?:\s+|$)(.*)$/.exec(m[1]) }))
+  .find(({ parts }) => parts && hasWords(parts[1]) && hasWords(parts[2]))
+  ?.line.replace(/^Suppression added:\s*/i, '');
 
 if (approval) {
   console.log(`${c.amber('!')} Suppression comments added ${what}\n  Approved in the description: "${approval}". ${who}.`);
