@@ -54,6 +54,7 @@ In the order it landed.
 | 42 | ci: the package check runs the base branch's code | In CI the new-packages check runs the base branch's copy of the script on the PR's `package.json`, so a PR that changes `scripts/` can't make the check pass itself. It asks npm from its own folder, so a PR's `.npmrc` can't point it at another registry |
 | 43 | feat: risks have a likelihood | Each risk in `risks.yml` has a likelihood of low, medium or high, and `npm run check:risks` fails one without it. The scale is defined in the file: high if seen in this repo, medium with no evidence yet, low if prevented by design. Impact comes from the tier in `quality.yml`, so `risks.yml` no longer repeats it. The flaky test quarantine idea says a code owner approves each quarantine |
 | 44 | ci: smoke first with a time limit, and a check against suppression comments | Smoke has a time limit and Stage 4 waits for it, so a service that doesn't start skips the browser stage. Smoke keeps to a healthy service and one valid transfer; the limit rules stay in the unit and e2e tests. A Stage 0 check fails a PR that adds `eslint-disable`, `biome-ignore`, `@ts-ignore`, `@ts-expect-error` or `Stryker disable` comments without a `Suppression added:` line and a code owner's review. In CI both description-approved guards run the base branch's copy of their script, and the Guide and PR template document the new line |
+| 45 | ci: stage numbers follow the real order | Smoke is Stage 2 and end to end is Stage 3. Mutation testing runs beside them, so it has no stage number: `Beside Stages 2–3 · Evidence`. Every job name's checks are a plain comma list, so a page that splits them at commas reads them right. The workflow, the README and `npm run gates` use the same names |
 
 ## Next
 
@@ -73,7 +74,7 @@ Ideas worth doing once the above is in place. Each needs more than this repo has
 - **Flaky test quarantine.** The pipeline spots a flaky test and proposes to quarantine it, for example by opening a PR or an issue. Quarantine is a skip, so a code owner approves it, as for any skipped test, and it names an owner and an end date to fix the test by.
 - **AI Advisor.** An AI reviewer that comments on PRs, checked against a set of known good and bad PRs before anyone relies on it. It advises; a person still approves.
 - **Canary release.** Send a small share of real traffic to a new version and roll back on errors. Needs a real deployment.
-- **Accessibility checks.** Run @axe-core/playwright on the transfer page in Stage 4, so a missing label or poor contrast fails the PR.
+- **Accessibility checks.** Run @axe-core/playwright on the transfer page in Stage 3, the end-to-end tests, so a missing label or poor contrast fails the PR.
 - **More browsers.** Add Firefox and WebKit to the e2e projects once customers use them enough to justify the extra CI time.
 - **Count reviewable lines.** The PR size check already skips lock files and reports. Table-style test data and docs could count for less than logic, so a PR isn't split along a bad seam, such as code apart from its tests, just to get under 400.
 - **Test the PR size limit on real data.** Once the dashboard has real PRs, chart size against time to first review and to merge. If the curve bends well before or after 400, move the limit in `quality.yml`.
