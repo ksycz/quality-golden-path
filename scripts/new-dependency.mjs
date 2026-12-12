@@ -45,13 +45,29 @@ if (body !== undefined && unnamed.length > 0) {
 }
 
 // Ask npm whether each package exists. "npm view" exits with E404 for a name nobody has published.
+// --json: npm writes the error as JSON even when its log is silenced. "npm run -s" (how npm run gates
+// runs this) hands npm_config_loglevel=silent to the npm started here, which leaves stderr empty.
+/** npm's error from a failed "npm view --json": its code and one-line summary, when npm gave them. */
+const npmError = (error) => {
+  for (const stream of [error.stdout, error.stderr]) {
+    try {
+      const { code, summary } = JSON.parse(String(stream)).error ?? {};
+      if (code) return { code, summary };
+    } catch {
+      // Not JSON: try the other stream.
+    }
+  }
+  return {};
+};
 const missing = [];
 for (const name of added) {
   try {
-    execFileSync('npm', ['view', name, 'name'], { stdio: 'pipe', encoding: 'utf8' });
+    execFileSync('npm', ['view', name, 'name', '--json'], { stdio: 'pipe', encoding: 'utf8' });
   } catch (error) {
-    if (/E404|404 Not Found/.test(String(error.stderr))) missing.push(name);
-    else fail(`Couldn't ask npm about ${name}: ${String(error.stderr).trim().split('\n')[0]}`);
+    const { code, summary } = npmError(error);
+    const stderr = String(error.stderr ?? '');
+    if (code === 'E404' || /E404|404 Not Found/.test(stderr)) missing.push(name);
+    else fail(`Couldn't ask npm about ${name}: ${summary || stderr.trim().split('\n')[0] || error.message}`);
   }
 }
 if (missing.length > 0) {
