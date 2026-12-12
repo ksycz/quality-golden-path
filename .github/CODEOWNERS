@@ -15,5 +15,8 @@
 /.github/             @ksycz
 /AGENTS.md            @ksycz
 /CLAUDE.md            @ksycz
+# The agent's settings, hooks and skills: the deny rules and the command guard live here,
+# so an agent can't loosen its own guardrails without a code owner's review.
+/.claude/             @ksycz
 # Requirements belong to the product owner; a change needs their review.
 /requirements/       @ksycz
