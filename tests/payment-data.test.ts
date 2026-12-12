@@ -62,6 +62,16 @@ describe('Payment data rules: IBANs with valid check digits are found', () => {
     ['stuck to a label', `iban_${IBAN}`],
     ['from a country outside the length table', ibanOf('NO', '1'.repeat(11))],
     ['at the longest IBAN length, 34 characters', ibanOf('ZZ', '1'.repeat(30))],
+    ['stuck to letters before it', `iban${IBAN}`],
+    ['stuck to upper-case letters before it', `IBAN${IBAN}`],
+    ['in lower case, stuck to letters before it', `iban${IBAN.toLowerCase()}`],
+    ['in lower case, stuck to upper-case letters before it', `IBAN${IBAN.toLowerCase()}`],
+    ['followed directly by a lower-case letter', `${IBAN}x`],
+    ['in lower case, followed directly by an upper-case letter', `${IBAN.toLowerCase()}X`],
+    ['in groups of four, followed directly by a lower-case letter', `${grouped(IBAN)}x`],
+    ['in full groups of four, followed directly by a lower-case letter', `${grouped(ibanOf('BE', '1'.repeat(12)))}x`],
+    ['in groups of four with dots', grouped(IBAN, '.')],
+    ['in groups of four with hyphens', grouped(IBAN, '-')],
   ])('finds an IBAN written %s', (_, value) => {
     expect(findPaymentData(`Pay to ${value}.`)).toEqual([{ line: 1, kind: 'IBAN-like string' }]);
   });
@@ -87,6 +97,7 @@ describe('Payment data rules: IBAN-shaped strings that are not IBANs are left al
     ['has wrong check digits', breakCheckDigit(IBAN)],
     ['has check digits 00, which no IBAN has', `DE00${'X'.repeat(18)}`],
     ['runs on into more letters', `${IBAN}X`],
+    ['runs on from digits', `1${IBAN}`],
     ['is shorter than any IBAN, 14 characters', ibanOf('ZZ', '1'.repeat(10))],
     ['is longer than any IBAN, 35 characters', ibanOf('ZZ', '1'.repeat(31))],
   ])('ignores a string that %s', (_, value) => {
