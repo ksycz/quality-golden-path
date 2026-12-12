@@ -55,18 +55,20 @@ export function findPaymentData(text) {
   text.split('\n').forEach((line, i) => {
     // Two letters and two check digits, then letters or digits, written in one piece or in groups of four
     // separated by spaces, dots or hyphens, in upper or lower case.
-    // An IBAN may touch letters on either side where the letter case flips: ibanDE…, DE…1x, or a lower-case IBAN next to
-    // upper-case letters. Starting or ending anywhere else would flag far more ordinary text (a lower-case commit hash
-    // holds many shapes, and about 1 in 97 passes MOD 97), so a candidate starts only after a non-letter, non-digit or
-    // at a case flip, ends only at the end of a group or at a case flip, and counts only if MOD 97 and the length rules pass.
-    // Known misses: an IBAN stuck to letters in its own case, or to digits, reads as one longer string that runs on into
-    // more letters, so it is not flagged; and an IBAN split across two lines, since each line is read on its own.
+    // An IBAN may be stuck to letters before it (ibanDE…, IBANDE…), and to a letter after it where the letter case flips (DE…1x).
+    // Every extra place a candidate may start or end is another roughly 1 in 97 chance that ordinary text passes MOD 97,
+    // so: a candidate starts only after letters alone back to the last non-letter, non-digit (never after a digit, so
+    // commit hashes and other hex stay quiet); it ends only at the end of a group, or right before a letter in the other
+    // case; and it counts only if MOD 97 and the length rules pass.
+    // Known misses: an IBAN followed by a letter in its own case reads as one longer string that runs on into more letters,
+    // so it is not flagged, which keeps ordinary words quiet; an IBAN right after a digit; and an IBAN split across two
+    // lines, since each line is read on its own.
     // Each IBAN found is blanked out of the line, so its digits aren't read again as a card number.
     // After an IBAN the search goes on from its end; after a shape that isn't one, from the next character,
     // so an IBAN right after a test IBAN, an IBAN-shaped word or letters and digits is still found.
     let ibans = 0;
     let rest = line;
-    const shape = /(?:(?<![A-Za-z0-9])[A-Za-z]{2}|(?<=[a-z])[A-Z]{2}|(?<=[A-Z])[a-z]{2})\d{2}[A-Za-z0-9]*(?:[ .-][A-Za-z0-9]{1,4}(?![A-Za-z0-9]))*/g;
+    const shape = /(?<=(?<![A-Za-z0-9])[A-Za-z]*)[A-Za-z]{2}\d{2}[A-Za-z0-9]*(?:[ .-][A-Za-z0-9]{1,4}(?![0-9]))*/g;
     for (let m = shape.exec(line); m; m = shape.exec(line)) {
       const text = m[0];
       const lower = text[0] !== text[0].toUpperCase();
@@ -75,7 +77,7 @@ export function findPaymentData(text) {
       for (let k = 0; k < text.length && iban.length < 34; k++) {
         if ('.- '.includes(text[k])) continue;
         iban += text[k].toUpperCase();
-        const next = text[k + 1] ?? ' ';
+        const next = line[m.index + k + 1] ?? ' ';
         const ends = '.- '.includes(next) || (/[a-z]/i.test(next) && (next !== next.toUpperCase()) !== lower);
         if (ends && isIban(iban)) {
           length = k + 1;
