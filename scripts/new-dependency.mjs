@@ -13,6 +13,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WARN_CODE, c, fail, git, pass } from './lib.mjs';
 
@@ -65,7 +66,7 @@ const npmError = (error) => {
 };
 // npm reads a project .npmrc from its working directory. Run it from this script's folder, not the
 // PR's checkout, so a PR's own .npmrc can't send it to a registry that says every name exists.
-const HERE = fileURLToPath(new URL('.', import.meta.url));
+const HERE = dirname(fileURLToPath(import.meta.url));
 const missing = [];
 for (const name of added) {
   try {
