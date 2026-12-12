@@ -53,6 +53,7 @@ In the order it landed.
 | 41 | fix: package check gaps | The dashboard publishes by hand only from main, so it never installs a branch that skipped the new-packages check. Under `npm run -s` the check still says a missing package does not exist on npm |
 | 42 | ci: the package check runs the base branch's code | In CI the new-packages check runs the base branch's copy of the script on the PR's `package.json`, so a PR that changes `scripts/` can't make the check pass itself. It asks npm from its own folder, so a PR's `.npmrc` can't point it at another registry |
 | 43 | feat: risks have a likelihood | Each risk in `risks.yml` has a likelihood of low, medium or high, and `npm run check:risks` fails one without it. The scale is defined in the file: high if seen in this repo, medium with no evidence yet, low if prevented by design. Impact comes from the tier in `quality.yml`, so `risks.yml` no longer repeats it. The flaky test quarantine idea says a code owner approves each quarantine |
+| 44 | ci: smoke first, and no checks switched off | Smoke has a time limit and Stage 4 waits for it, so a service that doesn't start skips the browser stage. Smoke keeps to a healthy service and one valid transfer; the limit rules stay in the unit and e2e tests. A Stage 0 check fails a PR that adds `eslint-disable`, `biome-ignore`, `@ts-ignore`, `@ts-expect-error` or `Stryker disable` comments without a `Suppression added:` line and a code owner's review |
 
 ## Next
 

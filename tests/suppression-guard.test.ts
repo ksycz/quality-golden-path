@@ -1,0 +1,122 @@
+// The suppression guard (scripts/suppression-guard.mjs): a PR may not add a comment that switches a check
+// off (lint, types, mutation testing) unless the description records why and who approved it; the
+// approval itself is a code owner's review on GitHub. Run against a throwaway repo, as CI runs it.
+import { afterEach, describe, expect, it } from 'vitest';
+import { scratchRepo, type ScratchRepo } from './scratch-repo';
+
+const MAIN = {
+  'src/limit.ts': `export function decide(amount: number) {
+  // eslint-disable-next-line no-console
+  console.log(amount);
+  return amount <= 5000 ? 'approved' : 'rejected';
+}
+`,
+  'README.md': '# Readme\n',
+};
+const APPROVED = 'Suppression added: a generated file the linter cannot parse, approved by Katarzyna';
+
+let repo: ScratchRepo;
+const guard = (prBody?: string) => repo.run('suppression-guard.mjs', prBody);
+afterEach(() => repo.cleanUp());
+
+/** main's src/limit.ts with `line` added just before the return. */
+const withLine = (line: string) => MAIN['src/limit.ts'].replace('  return', `${line}\n  return`);
+
+describe('suppression guard: catches each kind of suppression comment', () => {
+  it.each`
+    kind                               | line
+    ${'eslint-disable-next-line'}      | ${'  // eslint-disable-next-line @typescript-eslint/no-explicit-any'}
+    ${'eslint-disable-line'}           | ${'  const x: any = 1; // eslint-disable-line'}
+    ${'eslint-disable block'}          | ${'  /* eslint-disable */'}
+    ${'biome-ignore'}                  | ${'  // biome-ignore lint/suspicious/noExplicitAny: legacy'}
+    ${'@ts-ignore'}                    | ${'  // @ts-ignore'}
+    ${'@ts-expect-error'}              | ${'  // @ts-expect-error wrong type on purpose'}
+    ${'@ts-ignore in a JSDoc comment'} | ${'  /** @ts-ignore */'}
+    ${'Stryker disable'}               | ${'  // Stryker disable next-line all'}
+  `('fails when a PR adds $kind', ({ line }) => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'src/limit.ts': withLine(line) });
+    const result = guard('');
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('src/limit.ts:4');
+  });
+
+  it('fails on a suppression in a new file', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'scripts/new.mjs': '// @ts-ignore\nexport const x = 1;\n' });
+    expect(guard('')).toMatchObject({ code: 1 });
+  });
+
+  it('fails when a second copy of an existing suppression is added', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'src/limit.ts': withLine('  // eslint-disable-next-line no-console') });
+    expect(guard('')).toMatchObject({ code: 1 });
+  });
+});
+
+describe('suppression guard: leaves the rest alone', () => {
+  it('passes when no suppression is added', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'src/limit.ts': withLine('  // a plain comment') });
+    const result = guard('');
+    expect(result.code).toBe(0);
+    expect(result.output).toContain('no suppression comments added');
+  });
+
+  it('passes when a suppression already on main is unchanged or moved', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({
+      'src/limit.ts': `export function decide(amount: number) {
+  if (amount < 0) return 'rejected';
+  // eslint-disable-next-line no-console
+  console.log(amount);
+  return amount <= 5000 ? 'approved' : 'rejected';
+}
+`,
+    });
+    expect(guard('')).toMatchObject({ code: 0 });
+  });
+
+  it('passes when a suppression is removed', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'src/limit.ts': MAIN['src/limit.ts'].replace('  // eslint-disable-next-line no-console\n', '') });
+    expect(guard('')).toMatchObject({ code: 0 });
+  });
+
+  it.each`
+    where                                 | file              | text
+    ${'a string'}                         | ${'src/limit.ts'} | ${withLine("  const hint = '// eslint-disable-next-line';")}
+    ${'a template'}                       | ${'src/limit.ts'} | ${withLine('  const hint = `/* @ts-ignore */`;')}
+    ${'a regex'}                          | ${'src/limit.ts'} | ${withLine('  const re = /\\/\\/ @ts-expect-error/;')}
+    ${'a comment that mentions the word'} | ${'src/limit.ts'} | ${withLine('  // never add @ts-ignore or eslint-disable here')}
+    ${'a Markdown file'}                  | ${'README.md'}    | ${'# Readme\n\n// @ts-ignore and `// Stryker disable` are suppression comments.\n'}
+  `('passes when the words are only in $where', ({ file, text }) => {
+    repo = scratchRepo(MAIN);
+    repo.change({ [file]: text });
+    expect(guard('')).toMatchObject({ code: 0 });
+  });
+});
+
+describe('suppression guard: approval in the PR description', () => {
+  it('warns, and passes, when the description has an approval line', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'src/limit.ts': withLine('  // @ts-ignore') });
+    const result = guard(`## What and why\n\n${APPROVED}\n`);
+    expect(result.code).toBe(79);
+    expect(result.output).toContain('a generated file the linter cannot parse, approved by Katarzyna');
+  });
+
+  it('fails when the approval line names no approver', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'src/limit.ts': withLine('  // @ts-ignore') });
+    expect(guard('Suppression added: a generated file')).toMatchObject({ code: 1 });
+  });
+
+  it('only warns locally, where there is no description yet', () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'src/limit.ts': withLine('  // @ts-ignore') });
+    const result = guard();
+    expect(result.code).toBe(79);
+    expect(result.output).toContain('Suppression added: <what and why>, approved by <name>');
+  });
+});

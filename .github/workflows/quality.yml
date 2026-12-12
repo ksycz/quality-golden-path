@@ -53,7 +53,7 @@ jobs:
 
   # Checks that cost seconds, so they run on every change, docs included.
   cheap:
-    name: "Stage 0 · PR checks · PR title and description, names, payment data, size, tests kept, secrets"
+    name: "Stage 0 · PR checks · PR title and description, names, payment data, size, tests kept, no checks switched off, secrets"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,6 +93,17 @@ jobs:
         run: |
           # Exit code 79 is a warning: an approved removal, quoted in the log, and the job still passes.
           node scripts/test-guard.mjs || { code=$?; [ "$code" = 79 ] || exit "$code"; }
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
+      # Fails when the PR adds a comment that switches a check off (eslint-disable, biome-ignore, @ts-ignore,
+      # @ts-expect-error, Stryker disable), unless the description has the line
+      # "Suppression added: <what and why>, approved by <name>". A code owner's review on GitHub approves it.
+      - name: No checks switched off · suppression comments
+        if: github.event_name == 'pull_request'
+        run: |
+          # Exit code 79 is a warning: an approved suppression, quoted in the log, and the job still passes.
+          node scripts/suppression-guard.mjs || { code=$?; [ "$code" = 79 ] || exit "$code"; }
         env:
           BASE_REF: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
@@ -294,7 +305,7 @@ jobs:
             echo "| Stage | What it checks | Result | Detail |"
             echo "|---|---|---|---|"
             echo "| Which gates apply | Code or docs-only, from the changed files (never the PR title) | $(badge "$CHANGES") | $([ "$CODE" = "true" ] && echo "code change: every gate runs" || echo "docs only: heavy gates skipped") |"
-            echo "| Stage 0 · PR checks | PR title and description, name guard, no real payment data, PR size, no tests removed, secret scan | $(badge "$CHEAP") | |"
+            echo "| Stage 0 · PR checks | PR title and description, name guard, no real payment data, PR size, no tests removed, no checks switched off, secret scan | $(badge "$CHEAP") | |"
             echo "| Stage 0 · New packages | New packages exist on npm and are named; every install waits for it | $(badge "$PACKAGES") | |"
             echo "| Stage 1 · Fast | Lint, types, tests, every risk has a test | $(badge "$FAST") | ${TESTS:+tests $TESTS}${RISKS:+ · $RISKS} |"
             echo "| Stage 2 · Evidence | Mutation score on changed code, 80% needed | $(badge "$EVIDENCE") | $MUTATION |"

@@ -22,6 +22,7 @@ const STAGES = [
       { script: 'check:secrets', label: 'No tokens or keys (gitleaks)' },
       { script: 'check:size', label: 'PR size', detail: RESULT.size },
       { script: 'check:tests', label: 'No tests removed or skipped' },
+      { script: 'check:suppressions', label: 'No checks switched off' },
     ],
   },
   {
