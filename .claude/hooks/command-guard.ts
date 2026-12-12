@@ -17,8 +17,10 @@
 // the shell could still change a requirement. The `requirements-protected` rule blocks the usual
 // ways: a redirect (`>`, `>>`), `tee`, `sed -i`/`perl -i`, `cp`/`mv` onto it, `mv`/`rm`/`unlink`/
 // `truncate` of it, and `git checkout`/`restore`/`rm`/`mv` of it. Reading stays allowed. Text
-// matching can't see everything: a script or program that writes the file (`node fix.mjs`,
-// `python -c …`), or a path built in a variable (`d=requirements; echo x > $d/a.md`), gets through.
+// matching can't see everything. These get through: a script or program that writes the file
+// (`node fix.mjs`, `python -c …`); a path built in a variable (`d=requirements; echo x > $d/a.md`);
+// a relative path after `cd requirements`; a wrapper in front of the writer (`sh -c '…'`, `xargs rm`,
+// `env`, `command`); and writers it doesn't know (`find … -delete`, `dd of=…`, `install`, `rsync`).
 // CODEOWNERS on `/requirements/` is the backstop: the owner reviews every change there.
 //
 // To add a rule: write its blocked command and its safe look-alike as test rows first,
