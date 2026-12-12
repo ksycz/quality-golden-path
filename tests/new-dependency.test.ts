@@ -88,7 +88,7 @@ describe('New-packages check: runs before any job installs packages', () => {
   /** The job ids a job waits for, from "needs: x" or "needs: [x, y]". */
   const needs = (id: string) =>
     (jobs[id]?.match(/^ {4}needs: \[?([^\]\n]*)\]?$/m)?.[1] ?? '').split(',').map((name) => name.trim()).filter(Boolean);
-  const installers = Object.keys(jobs).filter((id) => /^\s+run: npm ci\b/m.test(jobs[id]));
+  const installers = Object.keys(jobs).filter((id) => /^\s+run: npm ci\b/m.test(jobs[id] ?? ''));
 
   it('runs in its own job, which installs nothing', () => {
     expect(jobs.packages).toMatch(/^\s+run: node scripts\/new-dependency\.mjs$/m);
