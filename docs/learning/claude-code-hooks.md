@@ -17,7 +17,7 @@ This repo uses one moment, **`PreToolUse`**: before a tool runs.
 
 ## Why this one is here
 
-The agent can type a destructive command by mistake: `git reset --hard`, `git push --force`, `rm -rf src`, `docker compose down -v`. Asking it to "be careful" is a wish. The guard in [`.claude/hooks/command-guard.ts`](../../.claude/hooks/command-guard.ts) is a rule it can't skip. [`.claude/settings.json`](../../.claude/settings.json) switches it on for `Bash`.
+The agent can type a destructive command by mistake: `git reset --hard`, `git push --force`, `rm -rf src`, `docker compose down -v`. Asking it to "be careful" is a wish. The guard in [`.claude/hooks/command-guard.ts`](../../.claude/hooks/command-guard.ts) is a rule it can't skip. [`.claude/settings.json`](../../.claude/settings.json) switches it on for `Bash`. It also blocks shell commands that change `requirements/` (a redirect, `sed -i`, `tee`, `cp`, `mv`, `rm`, `git checkout`), because the settings' deny rule covers only the Edit and Write tools. It reads command text, so a script that writes the file still gets through; the code owner's review on `requirements/` is the backstop.
 
 It lives **in the repo**, not in personal settings, because it is a team rule: reviewed in pull requests, tested, and the same for everyone who clones the repo.
 
