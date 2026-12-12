@@ -1,7 +1,7 @@
 # Requirement: a repeated transfer is sent once
 
 **Risk Tier:** 1 (moves money)
-**Status:** proposed
+**Status:** accepted
 
 A customer's app may send the same transfer twice: a retry after a timeout, or a double click. Without a way to spot the repeat, both are sent and the day's limit (`requirements/daily-transfer-limit.md`) is used up twice. The client marks a transfer with an `Idempotency-Key` header on `POST /transfers`, a value it makes up once per transfer, and sends the same key again when it repeats that transfer. The transfer page makes one key per form submission and reuses it while that submission waits for its answer, so a double click on "Send transfer" is sent once; a new submission after the answer gets a new key.
 
