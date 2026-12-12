@@ -100,8 +100,23 @@ describe('New-packages check: runs before any job installs packages', () => {
   const installers = Object.keys(jobs).filter((id) => /^\s+run: npm ci\b/m.test(jobs[id] ?? ''));
 
   it('runs in its own job, which installs nothing', () => {
-    expect(jobs.packages).toMatch(/^\s+run: node scripts\/new-dependency\.mjs$/m);
+    expect(jobs.packages).toMatch(/^\s+run: node trusted\/scripts\/new-dependency\.mjs$/m);
     expect(jobs.packages).not.toMatch(/npm ci|npm install|setup-node/);
+  });
+
+  it("runs the base branch's copy of the check, so a PR that changes the script is judged by the old one", () => {
+    // A second checkout of the base commit into its own folder, without git credentials.
+    const steps = (jobs.packages ?? '').split(/^ {6}- /m);
+    const trusted = steps.find((step) => /^\s+path: trusted$/m.test(step)) ?? '';
+    expect(trusted).toMatch(/^uses: actions\/checkout@/);
+    expect(trusted).toMatch(/^\s+ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}$/m);
+    expect(trusted).toMatch(/^\s+persist-credentials: false$/m);
+    // The script runs from that folder, with the PR's checkout as the working directory: the PR's package.json, the base's rules.
+    const run = steps.find((step) => /new-dependency\.mjs/.test(step)) ?? '';
+    expect(run).toMatch(/^\s+run: node trusted\/scripts\/new-dependency\.mjs$/m);
+    expect(run).not.toMatch(/working-directory/);
+    // The PR's own checkout still has the full history the check compares package.json against.
+    expect(steps[1]).toMatch(/^uses: actions\/checkout@[\s\S]*fetch-depth: 0/);
   });
 
   it('runs only once: the other PR checks no longer run it', () => {
