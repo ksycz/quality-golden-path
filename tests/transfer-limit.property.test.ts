@@ -1,28 +1,38 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { decideTransfer, MAX_TRANSFER_CENTS } from '../src/transfer-limit';
+import { decideTransfer } from '../src/transfer-limit';
+import { eur } from './money';
 
 // Property-based tests: instead of picking examples, we state a rule that must hold
-// for ANY amounts. fast-check tries hundreds of random combinations (including edges
-// like 0 and the limit itself) and, if one breaks the rule, shrinks it to the
-// smallest failing example.
+// for ANY amounts. fast-check tries random combinations (100 per rule on the PR gate, with a
+// fixed seed, and many more each night with a random one: see tests/fast-check.setup.ts),
+// leaning towards edges like 0, and if one breaks the rule, shrinks it to the smallest failing example.
+// Expected answers come from how each case is built, following the requirement, never from the code's formula.
+
+/** The most one transfer may be: €10,000.00, from requirements/transfer-maximum.md (REQ-TL-7). */
+const MAX_TRANSFER = eur(10_000);
 
 /** Any whole number of cents from €0 to €100,000. */
 const anyCents = fc.integer({ min: 0, max: 10_000_000 });
 /** Any valid transfer amount: from one cent to the €10,000 maximum for one transfer (REQ-TL-7). */
-const anyAmount = fc.integer({ min: 1, max: MAX_TRANSFER_CENTS });
+const anyAmount = fc.integer({ min: 1, max: MAX_TRANSFER });
 /** Any whole amount over the maximum for one transfer, up to the largest JavaScript can count exactly. */
-const anyTooLarge = fc.integer({ min: MAX_TRANSFER_CENTS + 1, max: Number.MAX_SAFE_INTEGER });
+const anyTooLarge = fc.integer({ min: MAX_TRANSFER + 1, max: Number.MAX_SAFE_INTEGER });
 
 describe('rules that hold for any amounts', () => {
   describe('RISK-TL-BOUNDARY · REQ-TL-1: reaching the limit exactly is allowed, one cent more is not', () => {
     it('RISK-TL-BOUNDARY · REQ-TL-1/2: a transfer is approved exactly when the day total stays within the limit', () => {
+      // Each case is built on one side of the limit, so the answer is known before asking the code:
+      // a limit with room to spare (0 cents spare included) approves; a limit some cents short rejects.
       fc.assert(
-        fc.property(anyAmount, anyCents, anyCents, (amountCents, sentTodayCents, dailyLimitCents) => {
-          const decision = decideTransfer({ amountCents, sentTodayCents, dailyLimitCents });
+        fc.property(anyAmount, anyCents, anyCents, fc.integer({ min: 1, max: MAX_TRANSFER }), (amountCents, sentTodayCents, spareCents, shortCents) => {
+          const roomy = { amountCents, sentTodayCents, dailyLimitCents: sentTodayCents + amountCents + spareCents };
+          expect(decideTransfer(roomy).status).toBe('approved');
 
-          const staysWithinLimit = sentTodayCents + amountCents <= dailyLimitCents;
-          expect(decision.status).toBe(staysWithinLimit ? 'approved' : 'rejected');
+          // A limit is zero or more (REQ-TL-5), so it can be short by at most the day's total with this transfer.
+          fc.pre(shortCents <= sentTodayCents + amountCents);
+          const tight = { amountCents, sentTodayCents, dailyLimitCents: sentTodayCents + amountCents - shortCents };
+          expect(decideTransfer(tight)).toMatchObject({ status: 'rejected', reason: 'LIMIT_EXCEEDED' });
         }),
       );
     });
@@ -43,13 +53,13 @@ describe('rules that hold for any amounts', () => {
 
   it('RISK-TL-PARTIAL · REQ-TL-2/4: what is left goes down by exactly the amount sent, or not at all if rejected', () => {
     fc.assert(
-      fc.property(anyAmount, anyCents, anyCents, (amountCents, sentTodayCents, dailyLimitCents) => {
-        // Ask with an invalid amount (0) to see what is left before this transfer.
-        const leftBefore = decideTransfer({ amountCents: 0, sentTodayCents, dailyLimitCents }).remainingTodayCents;
-        const decision = decideTransfer({ amountCents, sentTodayCents, dailyLimitCents });
+      fc.property(anyAmount, anyCents, anyCents, (amountCents, sentTodayCents, leftBeforeCents) => {
+        // Build the limit from what is left, so what is left before this transfer is known without asking the code.
+        const decision = decideTransfer({ amountCents, sentTodayCents, dailyLimitCents: sentTodayCents + leftBeforeCents });
 
+        // REQ-TL-4: after the transfer if approved, unchanged if rejected.
         const spent = decision.status === 'approved' ? amountCents : 0;
-        expect(decision.remainingTodayCents).toBe(leftBefore - spent);
+        expect(decision.remainingTodayCents).toBe(leftBeforeCents - spent);
       }),
     );
   });
