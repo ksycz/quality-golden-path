@@ -295,3 +295,113 @@ describe('RISK-TL-DUPLICATE · REQ-TL-9: POST /transfers with an Idempotency-Key
     expect(handler({ method: 'GET', path: '/transfers/today', body: '', query: { customer: 'ben' } }).body).toEqual({ leftToday: '€5,000.00' });
   });
 });
+
+// The payment reference on POST /transfers, from requirements/payment-reference.md (status: proposed).
+// The reference rules themselves are proven in payment-reference.test.ts; here we check the API takes the
+// field, refuses one that is not text, and returns it with the transfer.
+describe('the payment reference on POST /transfers', () => {
+  const sendWith = (body: unknown) => createHandler()({ method: 'POST', path: '/transfers', body: JSON.stringify(body) });
+
+  describe('REQ-TL-15: an approved transfer returns its reference exactly as sent', () => {
+    it('returns the reference of an approved transfer', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: 'INV-2026-0042' })).toMatchObject({
+        status: 200,
+        body: { status: 'approved', leftToday: '€4,900.00', reference: 'INV-2026-0042' },
+      });
+    });
+
+    it('returns reference null when the transfer has none', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00' })).toMatchObject({ status: 200, body: { status: 'approved', reference: null } });
+    });
+
+    it('REQ-TL-11: returns reference null for an empty reference', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: '' })).toMatchObject({ status: 200, body: { status: 'approved', reference: null } });
+    });
+  });
+
+  describe('RISK-TL-REFERENCE-LENGTH · REQ-TL-12: the reference is not trimmed', () => {
+    it('returns the spaces before and after the reference', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: '  INV-1  ' })).toMatchObject({
+        status: 200,
+        body: { status: 'approved', reference: '  INV-1  ' },
+      });
+    });
+
+    it('keeps a reference of only spaces, as sent', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: '   ' })).toMatchObject({ status: 200, body: { status: 'approved', reference: '   ' } });
+    });
+
+    it('passes REFERENCE_TOO_LONG through as a 200 rejection, nothing sent', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: 'A'.repeat(141) })).toMatchObject({
+        status: 200,
+        body: { status: 'rejected', reason: 'REFERENCE_TOO_LONG', leftToday: '€5,000.00' },
+      });
+    });
+  });
+
+  describe('RISK-TL-REFERENCE-CHARS · REQ-TL-13: a character outside the Latin set is rejected', () => {
+    it('passes REFERENCE_INVALID_CHARACTER through as a 200 rejection, nothing sent', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: 'Faktura nr 5/Müller' })).toMatchObject({
+        status: 200,
+        body: { status: 'rejected', reason: 'REFERENCE_INVALID_CHARACTER', leftToday: '€5,000.00' },
+      });
+    });
+
+    it('REQ-TL-14: a reference rejection uses none of the limit: what is left today is unchanged afterwards', () => {
+      const handler = createHandler();
+      const send = (reference: string) =>
+        handler({ method: 'POST', path: '/transfers', body: JSON.stringify({ customer: 'ana', amount: '100.00', reference }) });
+      send('INV_1');
+      send('A'.repeat(141));
+
+      expect(handler({ method: 'GET', path: '/transfers/today', body: '', query: { customer: 'ana' } }).body).toEqual({ leftToday: '€5,000.00' });
+    });
+  });
+
+  describe('REQ-TL-11: a reference that is neither text nor null is refused before anything is decided', () => {
+    it('REQ-TL-11: treats reference null as no reference, not as an error', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: null })).toMatchObject({ status: 200, body: { status: 'approved', reference: null } });
+    });
+
+    it.each`
+      case          | reference
+      ${'a number'} | ${42}
+      ${'an object'} | ${{ text: 'INV-1' }}
+      ${'true'}     | ${true}
+      ${'a list'}   | ${['INV-1']}
+    `('rejects a reference that is $case with 400', ({ reference }) => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference })).toEqual({ status: 400, body: { error: 'reference must be text' } });
+    });
+  });
+
+  describe('RISK-TL-DUPLICATE · REQ-TL-15, REQ-TL-9: the reference is part of the same body for an Idempotency-Key', () => {
+    const post = (handler: ReturnType<typeof createHandler>, body: unknown) =>
+      handler({ method: 'POST', path: '/transfers', body: JSON.stringify(body), headers: { 'idempotency-key': 'k1' } });
+
+    it('rejects the same key with a different reference with 422, and sends nothing', () => {
+      const handler = createHandler();
+      post(handler, { customer: 'ana', amount: '100.00', reference: 'INV-1' });
+
+      expect(post(handler, { customer: 'ana', amount: '100.00', reference: 'INV-2' })).toEqual({
+        status: 422,
+        body: { error: 'This Idempotency-Key was already used for a different transfer' },
+      });
+      expect(handler({ method: 'GET', path: '/transfers/today', body: '', query: { customer: 'ana' } }).body).toEqual({ leftToday: '€4,900.00' });
+    });
+
+    it('gives the first answer to a repeat with the same reference', () => {
+      const handler = createHandler();
+      const first = post(handler, { customer: 'ana', amount: '100.00', reference: 'INV-1' });
+
+      expect(post(handler, { customer: 'ana', amount: '100.00', reference: 'INV-1' })).toEqual(first);
+    });
+
+    it('treats no reference, "" and null as the same reference: none', () => {
+      const handler = createHandler();
+      const first = post(handler, { customer: 'ana', amount: '100.00' });
+
+      expect(post(handler, { customer: 'ana', amount: '100.00', reference: '' })).toEqual(first);
+      expect(post(handler, { customer: 'ana', amount: '100.00', reference: null })).toEqual(first);
+    });
+  });
+});

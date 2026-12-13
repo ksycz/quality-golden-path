@@ -13,6 +13,8 @@ All amounts are whole **cents** (integers), as in the daily limit.
 |---|---|
 | **REQ-TL-7** | One transfer is at most **10,000.00 EUR** (1,000,000 cents), whatever the daily limit. A larger amount is rejected with reason `AMOUNT_TOO_LARGE`. The order of checks is: an invalid amount (REQ-TL-3) first, then this maximum, then the daily limit (REQ-TL-2). |
 
+REQ-TL-14 in `requirements/payment-reference.md` extends this order with the payment reference's checks, between this maximum and the daily limit.
+
 ## Examples
 
 | Sent today | Amount | Limit | Decision | Left today |

@@ -32,3 +32,11 @@ risks:
     description: A repeated transfer request is sent twice and uses the day's limit twice, or a key reused with a different body is sent.
     requirement: REQ-TL-9
     likelihood: medium    # no evidence yet in this repo; retried payment requests are a known cause of double charges elsewhere
+  - id: RISK-TL-REFERENCE-LENGTH
+    description: A payment reference over 140 characters is accepted, or one of 140 or fewer is rejected, trimmed or changed.
+    requirement: REQ-TL-12
+    likelihood: medium    # no evidence yet in this repo; off-by-one length checks and silent trimming are common in input validation
+  - id: RISK-TL-REFERENCE-CHARS
+    description: A payment reference with a character outside the EPC Latin set is accepted, or one inside it is rejected.
+    requirement: REQ-TL-13
+    likelihood: medium    # no evidence yet
