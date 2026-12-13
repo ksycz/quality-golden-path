@@ -17,7 +17,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
 import { WARN_CODE, c, fail, git, pass } from './lib.mjs';
-import { approverIn, fetchReviews, hasApproved } from './review-approval.mjs';
+import { checkApprover } from './review-approval.mjs';
 
 const DIRS = ['tests', 'e2e', 'smoke'];
 const LINE = 'Test removed: <what and why>, approved by <name>';
@@ -321,25 +321,10 @@ const body = process.env.PR_BODY;
 const approval = body?.match(/^\s*Test removed:\s*(\S.*\bapproved by\s+\S.*)$/im)?.[1];
 
 if (approval) {
-  const name = approverIn(approval);
-  // In CI the named login must have an APPROVED review on the PR. With no token or PR number there it fails:
-  // the gate never falls back to trusting the name. On a laptop there are no reviews to read, so it only warns.
-  if (process.env.GITHUB_ACTIONS === 'true') {
-    const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repository, PR_NUMBER: pr, GITHUB_API_URL: api } = process.env;
-    if (!token || !repository || !pr) fail(`Tests weakened ${what}\n  CI can't read the PR's reviews: it needs GITHUB_TOKEN with pull-requests: read, GITHUB_REPOSITORY and PR_NUMBER.`);
-    let reviews;
-    try {
-      reviews = await fetchReviews({ token, repository, pr, api });
-    } catch (error) {
-      fail(`Tests weakened ${what}\n  CI can't read the PR's reviews: ${error.message}.`);
-    }
-    if (!hasApproved(name, reviews)) {
-      fail(`Tests weakened ${what}\n  The description says "${approval}", but ${name} has no approving review on this PR.\n  ${who}. After the review, re-run this check (or edit the description, which re-runs it).`);
-    }
-    console.log(`${c.amber('!')} Tests weakened ${what}\n  Approved in the description: "${approval}", and ${name} approved this PR on GitHub.`);
-    process.exit(WARN_CODE);
-  }
-  console.log(`${c.amber('!')} Tests weakened ${what}\n  Approved in the description: "${approval}". The name is not checked against GitHub reviews here; in CI, ${name} must have approved the PR. ${who}.`);
+  // In CI the named login must have approved the PR on GitHub; locally it isn't checked (scripts/review-approval.mjs).
+  const { ok, note } = await checkApprover(approval);
+  if (!ok) fail(`Tests weakened ${what}\n  The description says "${approval}", but: ${note}\n  ${who}.`);
+  console.log(`${c.amber('!')} Tests weakened ${what}\n  Approved in the description: "${approval}". ${note} ${who}.`);
   process.exit(WARN_CODE);
 }
 if (body !== undefined) {

@@ -29,3 +29,31 @@ export async function fetchReviews({ token, repository, pr, api = 'https://api.g
     if (batch.length < 100) return reviews;
   }
 }
+
+// What a guard says about the line's approver. In CI (GITHUB_ACTIONS=true) the login must have a standing
+// approval, and a missing token, repo or PR number, or an API error, fails: the gate never falls back to
+// trusting the name. On a laptop there are no reviews to read, so it isn't checked, and the answer says so.
+// Returns { ok, note }: ok false means the guard fails with the note.
+export async function checkApprover(line, env = process.env) {
+  const name = approverIn(line) ?? '';
+  if (env.GITHUB_ACTIONS !== 'true') {
+    return { ok: true, note: `The name is not checked against GitHub reviews here; in CI, ${name} must have approved the PR.` };
+  }
+  const { GITHUB_TOKEN: token, GITHUB_REPOSITORY: repository, PR_NUMBER: pr, GITHUB_API_URL: api } = env;
+  if (!token || !repository || !pr) {
+    return { ok: false, note: "CI can't read the PR's reviews: it needs GITHUB_TOKEN with pull-requests: read, GITHUB_REPOSITORY and PR_NUMBER." };
+  }
+  let reviews;
+  try {
+    reviews = await fetchReviews({ token, repository, pr, api });
+  } catch (error) {
+    return { ok: false, note: `CI can't read the PR's reviews: ${error.message}.` };
+  }
+  if (!hasApproved(name, reviews)) {
+    return {
+      ok: false,
+      note: `${name} has no approving review on this PR. After the review, re-run this check (or edit the description, which re-runs it). A sole code owner can't approve their own PR; past that, only the ruleset's admin bypass, which GitHub records.`,
+    };
+  }
+  return { ok: true, note: `${name} approved this PR on GitHub.` };
+}

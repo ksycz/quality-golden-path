@@ -114,6 +114,8 @@ jobs:
       # "Test removed: <what and why>, approved by <name>". That line records why; a code owner's review
       # on GitHub approves it, and <name> must be a login with an APPROVED review on this PR.
       # This workflow doesn't run on a review: after the approval, re-run this job or edit the description.
+      # A sole code owner can't approve their own waiver; in this demo that is on purpose, and the only way
+      # past it is the ruleset's admin bypass, which GitHub records.
       # Mutation testing only runs on changed source files, so it never sees a tests-only PR.
       # Runs the base branch's copy on the PR's files: a PR that changes the guard is judged by the old one;
       # its unit tests still run on the PR's code in Stage 1.
@@ -129,7 +131,8 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
       # Fails when the PR adds a comment that switches a check off (eslint-disable, biome-ignore, @ts-ignore,
       # @ts-expect-error, Stryker disable), unless the description has the line
-      # "Suppression added: <what>: <why>, approved by <name>". A code owner's review on GitHub approves it.
+      # "Suppression added: <what>: <why>, approved by <name>". A code owner's review on GitHub approves it,
+      # and <name> must be a login with an APPROVED review on this PR, as for the test guard.
       # Runs the base branch's copy, as the test guard does. A base branch without the guard yet (the PR
       # that adds it) skips it with a notice: the PR's own copy is never trusted to judge the PR.
       - name: No checks switched off · suppression comments
@@ -145,6 +148,8 @@ jobs:
         env:
           BASE_REF: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
+          GITHUB_TOKEN: ${{ github.token }} # read-only here: contents and pull-requests
+          PR_NUMBER: ${{ github.event.pull_request.number }}
       # gitleaks looks for tokens, keys and passwords in the changes.
       - name: Secrets scan
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
