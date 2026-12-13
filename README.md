@@ -89,9 +89,9 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run check:deps` | Every package added to `package.json` must exist on npm and be named in the PR with a reason. In CI it runs before anything is installed, from the base branch's copy of the script | ~1 s |
 | `npm run check:title -- "feat: x"` | Checks a PR title against Conventional Commits | <1 s |
 | `npm run check:description -- body.md` | Checks a PR description against the PR template: every section filled in, "How to test locally" with this change's own steps, and on a code change the Tier 1 requirement, risks touched and test intent; on every PR what was not tested, and why | <1 s |
-| `npm run mutation` | Mutation testing on all code; report in `reports/mutation/index.html` | ~5 s here |
+| `npm run mutation` | Mutation testing on all code; report in `reports/mutation/index.html`. CI runs it each night (`nightly-full.yml`) | ~1 min here |
 | `npm run mutation:changed` | Mutation testing only on the files `stryker.config.mjs` mutates (`src/`, `.claude/hooks/`, `scripts/payment-data.mjs`) that changed vs `origin/main`, including uncommitted and new files. This is what `gates` and CI run | varies |
-| `npm run risk-coverage` | Tier 1 Risk Coverage from a full mutation run: per risk in `risks.yml`, the mutants in the code its tests run and how many the suite catches. A risk counts at 80% or more. Not a gate; the dashboard's numbers stay synthetic | ~25 s |
+| `npm run risk-coverage` | Tier 1 Risk Coverage from a full mutation run: per risk in `risks.yml`, the mutants in the code its tests run and how many the suite catches. A risk counts at 80% or more. Not a gate; the dashboard's numbers stay synthetic | ~1 min |
 | `npm run gates` | Everything above, in CI's stages: Stage 0 PR checks (names, payment data, secrets, size, tests kept, no checks switched off) and the new-packages check, then Stage 1 and the rest; a failed new-packages check skips them, as in CI. One PASS/FAIL/SKIP report; on failure it shows only what broke | ~10 s here |
 
 ```bash
@@ -118,6 +118,12 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 
 Stage 2 (smoke) and Evidence (mutation testing) run in parallel after Stage 1; Stage 3 starts once smoke passes, so a service that doesn't start never reaches the slow browser stage. Evidence has no stage number because it runs at the same time as Stages 2 and 3 and neither waits for it. A full run takes about a minute.
 
+A new push to a PR cancels that PR's older run. Every run on `main` finishes: each has its own concurrency group, so a later merge never cancels or replaces it.
+
+### Nightly full run
+
+On a PR and on `main`, Evidence mutates only the changed files. `.github/workflows/nightly-full.yml` runs every night, and by hand, over everything: all the tests, then `npm run mutation` on all the code `stryker.config.mjs` mutates. It fails under the bar in `quality.yml`, and its Summary page has the score and every surviving mutant. It is not a PR check, and `gate` never waits for it. Rerun it locally with `npm test && npm run mutation`.
+
 ### Property-based tests: fixed seed on PRs, random seed each night
 
 The property tests (fast-check) state a rule for any amounts and try random inputs. On a PR, and in `npm run gates` and mutation testing, they use a **fixed seed** and **100 runs** per property, set once in `tests/fast-check.setup.ts`: the same commit always tries the same inputs, so a PR goes red because of its change, never because of a lucky draw. 100 is fast-check's default; the properties build their boundaries on purpose, so 100 runs meet them, and mutation testing reruns them per mutant, so more would slow it for little gain.
@@ -139,6 +145,6 @@ The property tests (fast-check) state a rule for any amounts and try random inpu
 
 **Built and running:** the Guide, every gate above, branch protection on `main`, the agent command guard, the demo PR (closed, its branch kept), the transfer page and its API, the dashboard and Risk Coverage from a real mutation run.
 
-**Described in the strategy, not built here:** the same Playwright journeys running against production on a schedule, with results and alerts in the team's existing monitoring; switching gates on by Risk Tier (this repo has one Tier 1 service, so every gate runs); nightly runs (here `npm run risk-coverage` runs by hand); the AI Advisor; canary releases; contract tests; tiering per change. The dashboard's numbers are synthetic.
+**Described in the strategy, not built here:** the same Playwright journeys running against production on a schedule, with results and alerts in the team's existing monitoring; switching gates on by Risk Tier (this repo has one Tier 1 service, so every gate runs); nightly Risk Coverage (here `npm run risk-coverage` runs by hand; the nightly runs are the property search and the full mutation run above); the AI Advisor; canary releases; contract tests; tiering per change. The dashboard's numbers are synthetic.
 
 [`ROADMAP.md`](ROADMAP.md) lists what is done, what comes next and what is left out on purpose.
