@@ -122,6 +122,42 @@ describe('the transfer page API', () => {
   });
 });
 
+// REQ-TL-10: both endpoints take the customer id, so both get the same partitions from requirements/customer-id.md.
+// One reason to fail per row. "none" leaves the customer out: the query for GET, the body field for POST.
+describe('REQ-TL-10: the customer id, the same on POST /transfers and GET /transfers/today', () => {
+  const CUSTOMER_ERROR = { error: 'customer must be 1 to 40 lowercase letters, digits or dashes' };
+  const getToday = (customer: string | undefined) =>
+    createHandler()({ method: 'GET', path: '/transfers/today', body: '', query: customer === undefined ? {} : { customer } });
+  const postTransfer = (customer: string | undefined) =>
+    createHandler()({ method: 'POST', path: '/transfers', body: JSON.stringify(customer === undefined ? { amount: '1.00' } : { customer, amount: '1.00' }) });
+  const endpoints = [
+    ['POST /transfers', postTransfer],
+    ['GET /transfers/today', getToday],
+  ] as const;
+
+  describe.each(endpoints)('%s', (_endpoint, call) => {
+    it.each`
+      case                              | customer
+      ${'no customer'}                  | ${undefined}
+      ${'an empty id'}                  | ${''}
+      ${'an id of 41 characters'}       | ${'a'.repeat(41)}
+      ${'an id with a capital letter'}  | ${'Ana'}
+      ${'an id with a space'}           | ${'a b'}
+    `('rejects $case with 400', ({ customer }) => {
+      expect(call(customer)).toEqual({ status: 400, body: CUSTOMER_ERROR });
+    });
+
+    it.each`
+      case                              | customer
+      ${'an id of 1 character'}         | ${'a'}
+      ${'an id of exactly 40 characters'} | ${'a'.repeat(40)}
+      ${'an id with a digit and a dash'} | ${'ana-2'}
+    `('accepts $case', ({ customer }) => {
+      expect(call(customer)).toMatchObject({ status: 200 });
+    });
+  });
+});
+
 // Expected answers come from the examples table in requirements/idempotent-transfers.md.
 describe('RISK-TL-DUPLICATE · REQ-TL-9: POST /transfers with an Idempotency-Key', () => {
   const sendWithKey = (handler: ReturnType<typeof createHandler>, key: string | undefined, amount: string) =>
@@ -212,5 +248,50 @@ describe('RISK-TL-DUPLICATE · REQ-TL-9: POST /transfers with an Idempotency-Key
       handler({ method: 'POST', path: '/transfers', body: '{', headers: { 'idempotency-key': 'k1' } }),
     ).toMatchObject({ status: 400 });
     expect(sendWithKey(handler, 'k1', '4000.00')).toMatchObject({ status: 200, body: { status: 'approved' } });
+  });
+  // Rows of the examples table added in PR #58, and the input checks that come before the key (REQ-TL-9).
+  const sendBody = (handler: ReturnType<typeof createHandler>, key: string, body: unknown) =>
+    handler({ method: 'POST', path: '/transfers', body: JSON.stringify(body), headers: { 'idempotency-key': key } });
+
+  it('a repeat after a 422 still gets the first answer, and the limit is used once', () => {
+    const handler = createHandler();
+    const first = sendWithKey(handler, 'k1', '4000.00');
+    expect(sendWithKey(handler, 'k1', '1.00')).toMatchObject({ status: 422 });
+    expect(sendWithKey(handler, 'k1', '4000.00')).toEqual(first);
+    expect(left(handler)).toEqual({ leftToday: '€1,000.00' });
+  });
+
+  it.each`
+    case                         | body                                   | error
+    ${'an invalid customer Ana'} | ${{ customer: 'Ana', amount: '4000.00' }} | ${'customer must be 1 to 40 lowercase letters, digits or dashes'}
+    ${'an amount that is not text'} | ${{ customer: 'ana', amount: 4000 }}   | ${'amount must be text, like "25.00"'}
+  `('a decided key sent with $case gets 400, nothing is sent, and the key keeps its first answer', ({ body, error }) => {
+    const handler = createHandler();
+    const first = sendWithKey(handler, 'k1', '4000.00');
+    expect(sendBody(handler, 'k1', body)).toEqual({ status: 400, body: { error } });
+    expect(left(handler)).toEqual({ leftToday: '€1,000.00' });
+    expect(sendWithKey(handler, 'k1', '4000.00')).toEqual(first);
+  });
+
+  it('a key is not kept after a 400 for a bad customer: the same key with a valid body is decided fresh', () => {
+    const handler = createHandler();
+    expect(sendBody(handler, 'k1', { customer: 'Ana', amount: '4000.00' })).toMatchObject({ status: 400 });
+    expect(sendWithKey(handler, 'k1', '4000.00')).toMatchObject({ status: 200, body: { status: 'approved', leftToday: '€1,000.00' } });
+    expect(left(handler)).toEqual({ leftToday: '€1,000.00' });
+  });
+
+  it('a different body after a first answer that was a rejection gets 422, and nothing is sent', () => {
+    const handler = createHandler();
+    expect(sendWithKey(handler, 'k1', '5000.01')).toMatchObject({ status: 200, body: { status: 'rejected', reason: 'LIMIT_EXCEEDED' } });
+    expect(sendWithKey(handler, 'k1', '1.00')).toMatchObject({ status: 422 });
+    expect(left(handler)).toEqual({ leftToday: '€5,000.00' });
+  });
+
+  it('the same key with a different customer gets 422, and nothing is sent for either customer', () => {
+    const handler = createHandler();
+    sendWithKey(handler, 'k1', '4000.00');
+    expect(sendBody(handler, 'k1', { customer: 'ben', amount: '4000.00' })).toMatchObject({ status: 422 });
+    expect(left(handler)).toEqual({ leftToday: '€1,000.00' });
+    expect(handler({ method: 'GET', path: '/transfers/today', body: '', query: { customer: 'ben' } }).body).toEqual({ leftToday: '€5,000.00' });
   });
 });

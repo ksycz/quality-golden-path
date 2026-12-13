@@ -22,13 +22,20 @@ const anyTooLarge = fc.integer({ min: MAX_TRANSFER + 1, max: Number.MAX_SAFE_INT
 describe('rules that hold for any amounts', () => {
   describe('RISK-TL-BOUNDARY · REQ-TL-1: reaching the limit exactly is allowed, one cent more is not', () => {
     it('RISK-TL-BOUNDARY · REQ-TL-1/2: a transfer is approved exactly when the day total stays within the limit', () => {
-      // Each case is built on one side of the limit, so the answer is known before asking the code:
-      // a limit with room to spare (0 cents spare included) approves; a limit some cents short rejects.
+      // Each case is built on one side of the limit, so the answer is known before asking the code.
+      // Two properties, so each side gets its full runs: in one property, fc.pre on the tight side would also
+      // throw away the roomy side's runs.
+      // REQ-TL-1: a limit with room to spare, 0 cents spare included, approves.
       fc.assert(
-        fc.property(anyAmount, anyCents, anyCents, fc.integer({ min: 1, max: MAX_TRANSFER }), (amountCents, sentTodayCents, spareCents, shortCents) => {
+        fc.property(anyAmount, anyCents, anyCents, (amountCents, sentTodayCents, spareCents) => {
           const roomy = { amountCents, sentTodayCents, dailyLimitCents: sentTodayCents + amountCents + spareCents };
           expect(decideTransfer(roomy).status).toBe('approved');
+        }),
+      );
 
+      // REQ-TL-2: a limit some cents short rejects.
+      fc.assert(
+        fc.property(anyAmount, anyCents, fc.integer({ min: 1, max: MAX_TRANSFER }), (amountCents, sentTodayCents, shortCents) => {
           // A limit is zero or more (REQ-TL-5), so it can be short by at most the day's total with this transfer.
           fc.pre(shortCents <= sentTodayCents + amountCents);
           const tight = { amountCents, sentTodayCents, dailyLimitCents: sentTodayCents + amountCents - shortCents };

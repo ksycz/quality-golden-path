@@ -4,9 +4,9 @@
 // A repeated transfer: requirements/idempotent-transfers.md (REQ-TL-9).
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { createDayLedger } from "../src/day-ledger";
+import { createDayLedger, type DayLedger } from "../src/day-ledger";
 import { formatEuros } from "../src/euros";
-import { createIdempotencyKeys } from "../src/idempotency-keys";
+import { createIdempotencyKeys, type IdempotencyKeys } from "../src/idempotency-keys";
 import { leftToday, sendTransfer, sendTransferOnce, type SendResult } from "../src/send-transfer";
 
 const newDay = () => createDayLedger();
@@ -203,6 +203,71 @@ describe("RISK-TL-DUPLICATE · REQ-TL-9: rules that hold for any amount", () => 
         sendTransferOnce(ledger, keys, "k1", "ana", text);
         sendTransferOnce(ledger, keys, "k2", "ana", text);
         expect(ledger.sentToday("ana")).toBe(2 * cents);
+      }),
+    );
+  });
+});
+
+// A model-based property for REQ-TL-9: fast-check builds random sequences of requests and runs each one against
+// the real code and a model of what the requirement says. The model holds only what REQ-TL-9 talks about: each
+// key's first body (the amount in cents) and first answer, and what was sent today. It does not decide the limit.
+type KeyModel = { kept: Map<string, { cents: number; answer: SendResult }>; sentCents: number };
+type KeyReal = { ledger: DayLedger; keys: IdempotencyKeys<SendResult> };
+
+class SendWithKey implements fc.Command<KeyModel, KeyReal> {
+  readonly key: string;
+  readonly cents: number;
+  readonly written: "with cents" | "whole euros";
+  constructor(key: string, cents: number, written: "with cents" | "whole euros") {
+    this.key = key;
+    this.cents = cents;
+    this.written = written;
+  }
+
+  check = () => true; // a request can arrive in any state
+
+  run(model: KeyModel, real: KeyReal): void {
+    // The same amount can be written "4000" or "4000.00": REQ-TL-9 compares it in cents.
+    const withCents = formatEuros(this.cents).replace(/[€,]/g, "");
+    const amount = this.written === "whole euros" && this.cents % 100 === 0 ? withCents.slice(0, -3) : withCents;
+    const answer = sendTransferOnce(real.ledger, real.keys, this.key, "ana", amount);
+    const kept = model.kept.get(this.key);
+    if (kept === undefined) {
+      // unused key → decided
+      expect(answer).not.toBe("KEY_REUSED");
+      const first = answer as SendResult;
+      model.kept.set(this.key, { cents: this.cents, answer: first });
+      if (first.status === "approved") model.sentCents += this.cents;
+    } else if (kept.cents === this.cents) {
+      expect(answer).toEqual(kept.answer); // decided, same body: the first answer
+    } else {
+      expect(answer).toBe("KEY_REUSED"); // decided, different body: refused
+    }
+    expect(real.ledger.sentToday("ana")).toBe(model.sentCents);
+  }
+
+  toString = () => `send(${this.key}, ${this.cents}, ${this.written})`;
+}
+
+describe("RISK-TL-DUPLICATE · REQ-TL-9: any sequence of requests follows the key's states", () => {
+  it("each key is decided once, a repeat gets the first answer, a different body is refused and nothing is sent", () => {
+    // A few keys and amounts, so keys come back often. 400,000 and 400,001 cents differ by one cent: the "same body" boundary.
+    const send = fc
+      .tuple(
+        fc.constantFrom("k1", "k2", "k3"),
+        fc.constantFrom(100, 100_000, 400_000, 400_001),
+        fc.constantFrom("with cents" as const, "whole euros" as const),
+      )
+      .map(([key, cents, written]) => new SendWithKey(key, cents, written));
+    fc.assert(
+      fc.property(fc.commands([send]), (commands) => {
+        fc.modelRun(
+          () => ({
+            model: { kept: new Map(), sentCents: 0 },
+            real: { ledger: createDayLedger(), keys: createIdempotencyKeys<SendResult>() },
+          }),
+          commands,
+        );
       }),
     );
   });

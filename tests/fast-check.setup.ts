@@ -10,7 +10,7 @@ import fc from 'fast-check';
 const DEFAULT_SEED = 20_261_213;
 /**
  * Runs per property on the PR gate: fast-check's own default of 100. The properties build their boundaries
- * on purpose, so 100 runs already meet them; 5 properties × 100 runs take well under a second, and Stryker
+ * on purpose, so 100 runs already meet them; 9 property checks × 100 runs take well under a second, and Stryker
  * repeats them for every mutant, so more runs would slow the mutation gate for little gain. The nightly run searches wider.
  */
 const DEFAULT_NUM_RUNS = 100;
