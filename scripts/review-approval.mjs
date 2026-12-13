@@ -52,7 +52,7 @@ export async function checkApprover(line, env = process.env) {
   if (!hasApproved(name, reviews)) {
     return {
       ok: false,
-      note: `${name} has no approving review on this PR. After the review, re-run this check (or edit the description, which re-runs it). A sole code owner can't approve their own PR; past that, only the ruleset's admin bypass, which GitHub records.`,
+      note: `${name} has no approving review on this PR. After the review, re-run this check (or edit the description, which re-runs it). A sole code owner can't approve their own PR; past that, only a change to the ruleset itself, which has no bypass list.`,
     };
   }
   return { ok: true, note: `${name} approved this PR on GitHub.` };
