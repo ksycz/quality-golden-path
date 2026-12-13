@@ -27,8 +27,8 @@ npm run gates   # run every gate CI runs, including mutation testing
 
 ## Checklist
 
-- [ ] No test was removed or weakened (or a code owner approves it in a GitHub review, and a line `Test removed: <what and why>, approved by <name>` records why)
-- [ ] No check switched off by a comment (or a code owner approves it in a GitHub review, and a line `Suppression added: <what>: <why>, approved by <name>` records why)
+- [ ] No test was removed or weakened (or a code owner approves it in a GitHub review, and a line `Test removed: <what and why>, approved by <name>` names that code owner and records why)
+- [ ] No check switched off by a comment (or a code owner approves it in a GitHub review, and a line `Suppression added: <what>: <why>, approved by <name>` names that code owner and records why)
 - [ ] New dependencies named with a reason, one line each: `New dependency: <name>: <why it is needed>` (or none)
 - [ ] Only synthetic data, no secrets
 - [ ] Agent-written: yes / no, and who ran it

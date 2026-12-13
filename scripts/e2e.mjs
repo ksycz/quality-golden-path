@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { SKIP_CODE } from './lib.mjs';
 
-// --global-timeout caps the whole run, server start included: the tests take 4-6 s in CI,
+// --global-timeout caps the whole run, server start included: the tests take 2-6 s in CI (32 runs, 2026-12-12 to 13),
 // so 2 minutes stops a hung browser or server and still leaves room for a slow runner.
 const run = spawnSync('npx', ['playwright', 'test', '--project=e2e', '--global-timeout=120000'], {
   encoding: 'utf8',

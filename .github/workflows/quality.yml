@@ -45,6 +45,8 @@ jobs:
   changes:
     name: "Which gates apply · code or docs-only from the changed files"
     runs-on: ubuntu-latest
+    # 3-13 s in CI (36 runs, 2026-12-12 to 13): a checkout and one script; 5 minutes is room for a slow clone.
+    timeout-minutes: 5
     outputs:
       code: ${{ steps.classify.outputs.code }}
     steps:
@@ -62,8 +64,10 @@ jobs:
   cheap:
     name: "Stage 0 · PR checks · PR title and description, names, payment data, size, tests kept, no checks switched off, secrets"
     runs-on: ubuntu-latest
-    # Job permissions replace the workflow's, so contents: read is repeated. pull-requests: read lets the test
-    # guard read the PR's reviews, to check that the "approved by <name>" login really approved it.
+    # 5-21 s in CI (36 runs): two checkouts, GitHub API calls and gitleaks; 5 minutes is room for a slow API or download.
+    timeout-minutes: 5
+    # Job permissions replace the workflow's, so contents: read is repeated. pull-requests: read lets the two
+    # guards read the PR's reviews, to check that the "approved by <name>" login, a code owner, really approved it.
     permissions:
       contents: read
       pull-requests: read
@@ -112,7 +116,8 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
       # Fails when tests or assertions are removed, or a test is skipped, unless the description has the line
       # "Test removed: <what and why>, approved by <name>". That line records why; a code owner's review
-      # on GitHub approves it, and <name> must be a login with an APPROVED review on this PR.
+      # on GitHub approves it, and <name> must be a code owner, a user in the base branch's .github/CODEOWNERS
+      # (read from the trusted copy), with an APPROVED review on this PR.
       # This workflow doesn't run on a review: after the approval, re-run this job or edit the description.
       # A sole code owner can't approve their own waiver; in this demo that is on purpose, and the only way
       # past it is changing the ruleset itself (it has no bypass list).
@@ -132,7 +137,7 @@ jobs:
       # Fails when the PR adds a comment that switches a check off (eslint-disable, biome-ignore, @ts-ignore,
       # @ts-expect-error, Stryker disable), unless the description has the line
       # "Suppression added: <what>: <why>, approved by <name>". A code owner's review on GitHub approves it,
-      # and <name> must be a login with an APPROVED review on this PR, as for the test guard.
+      # and <name> must be a code owner with an APPROVED review on this PR, as for the test guard.
       # Runs the base branch's copy, as the test guard does. A base branch without the guard yet (the PR
       # that adds it) skips it with a notice: the PR's own copy is never trusted to judge the PR.
       - name: No checks switched off · suppression comments
@@ -165,6 +170,8 @@ jobs:
   packages:
     name: "Stage 0 · New packages · exist on npm, named in the PR, checked before install"
     runs-on: ubuntu-latest
+    # 3-12 s in CI (36 runs): two checkouts and an npm registry lookup per new package; 5 minutes is room for a slow registry.
+    timeout-minutes: 5
     steps:
       # The PR's files: its package.json, and the full history to find where it left the base branch.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -193,6 +200,8 @@ jobs:
     needs: [changes, packages]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    # 14-32 s in CI (32 runs): install, lint, types, tests; 10 minutes is room for a cold npm cache and a slow npm registry.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -226,6 +235,8 @@ jobs:
     needs: [changes, packages, fast]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    # 9-50 s in CI (32 runs); its mutation step, up to 36 s, grows with the changed code: the nightly full run's 15 minutes.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
@@ -262,9 +273,9 @@ jobs:
     needs: [changes, packages, fast]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # The whole job takes 14-17 s in CI, install included. 5 minutes leaves room for a cold npm cache,
-    # and stops a hung server long before GitHub's 6-hour default. The tests themselves are capped by
-    # --global-timeout in the "smoke" script in package.json.
+    # The whole job takes 10-23 s in CI, install included (32 runs, 2026-12-12 to 13). 5 minutes leaves
+    # room for a cold npm cache, and stops a hung server long before GitHub's 6-hour default. The tests
+    # themselves are capped by --global-timeout in the "smoke" script in package.json.
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -291,8 +302,8 @@ jobs:
     needs: [changes, packages, fast, smoke]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # The whole job takes 29-58 s in CI, median 35 s (five PR runs on 2026-12-13): 18-29 s installing
-    # Chromium and its system libraries, 3-6 s for the tests. 10 minutes leaves room for a cold npm cache and a slow Chromium or apt
+    # The whole job takes 23-59 s in CI, median 38 s (32 runs, 2026-12-12 to 13): 14-33 s installing
+    # Chromium and its system libraries, 2-6 s for the tests. 10 minutes leaves room for a cold npm cache and a slow Chromium or apt
     # download, and stops a hung browser or server long before GitHub's 6-hour default. The tests
     # themselves are capped at 2 minutes by --global-timeout in scripts/e2e.mjs.
     timeout-minutes: 10
@@ -332,6 +343,8 @@ jobs:
     needs: [changes, cheap, packages, fast, evidence, smoke, e2e]
     if: always()
     runs-on: ubuntu-latest
+    # 2-5 s in CI (36 runs): one shell step, no checkout or install; 2 minutes is plenty and keeps a stuck runner short.
+    timeout-minutes: 2
     steps:
       - name: All applicable gates passed
         # Job results and result lines come in through env, never pasted into the script.
