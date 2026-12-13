@@ -295,3 +295,64 @@ describe('RISK-TL-DUPLICATE · REQ-TL-9: POST /transfers with an Idempotency-Key
     expect(handler({ method: 'GET', path: '/transfers/today', body: '', query: { customer: 'ben' } }).body).toEqual({ leftToday: '€5,000.00' });
   });
 });
+
+// The payment reference on POST /transfers, from requirements/payment-reference.md (status: proposed).
+// The reference rules themselves are proven in payment-reference.test.ts; here we check the API takes the
+// field, refuses one that is not text, and returns it with the transfer.
+describe('the payment reference on POST /transfers', () => {
+  const sendWith = (body: unknown) => createHandler()({ method: 'POST', path: '/transfers', body: JSON.stringify(body) });
+
+  describe('REQ-TL-15: an approved transfer returns its reference exactly as sent', () => {
+    it('returns the reference of an approved transfer', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: 'INV-2026-0042' })).toMatchObject({
+        status: 200,
+        body: { status: 'approved', leftToday: '€4,900.00', reference: 'INV-2026-0042' },
+      });
+    });
+
+    it('returns reference null when the transfer has none', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00' })).toMatchObject({ status: 200, body: { status: 'approved', reference: null } });
+    });
+
+    it('REQ-TL-11: returns reference null for an empty reference', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: '' })).toMatchObject({ status: 200, body: { status: 'approved', reference: null } });
+    });
+  });
+
+  describe('RISK-TL-REFERENCE-LENGTH · REQ-TL-12: the reference is not trimmed', () => {
+    it('returns the spaces before and after the reference', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: '  INV-1  ' })).toMatchObject({
+        status: 200,
+        body: { status: 'approved', reference: '  INV-1  ' },
+      });
+    });
+
+    it('passes REFERENCE_TOO_LONG through as a 200 rejection, nothing sent', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: 'A'.repeat(141) })).toMatchObject({
+        status: 200,
+        body: { status: 'rejected', reason: 'REFERENCE_TOO_LONG', leftToday: '€5,000.00' },
+      });
+    });
+  });
+
+  describe('RISK-TL-REFERENCE-CHARS · REQ-TL-13: a character outside the Latin set is rejected', () => {
+    it('passes REFERENCE_INVALID_CHARACTER through as a 200 rejection, nothing sent', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: 'Faktura nr 5/Müller' })).toMatchObject({
+        status: 200,
+        body: { status: 'rejected', reason: 'REFERENCE_INVALID_CHARACTER', leftToday: '€5,000.00' },
+      });
+    });
+  });
+
+  describe('REQ-TL-11: a reference that is not text is refused before anything is decided', () => {
+    it.each`
+      case          | reference
+      ${'a number'} | ${42}
+      ${'null'}     | ${null}
+      ${'an object'} | ${{ text: 'INV-1' }}
+      ${'true'}     | ${true}
+    `('rejects a reference that is $case with 400', ({ reference }) => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference })).toEqual({ status: 400, body: { error: 'reference must be text' } });
+    });
+  });
+});
