@@ -327,6 +327,10 @@ describe('the payment reference on POST /transfers', () => {
       });
     });
 
+    it('keeps a reference of only spaces, as sent', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: '   ' })).toMatchObject({ status: 200, body: { status: 'approved', reference: '   ' } });
+    });
+
     it('passes REFERENCE_TOO_LONG through as a 200 rejection, nothing sent', () => {
       expect(sendWith({ customer: 'ana', amount: '100.00', reference: 'A'.repeat(141) })).toMatchObject({
         status: 200,
@@ -354,15 +358,50 @@ describe('the payment reference on POST /transfers', () => {
     });
   });
 
-  describe('REQ-TL-11: a reference that is not text is refused before anything is decided', () => {
+  describe('REQ-TL-11: a reference that is neither text nor null is refused before anything is decided', () => {
+    it('REQ-TL-11: treats reference null as no reference, not as an error', () => {
+      expect(sendWith({ customer: 'ana', amount: '100.00', reference: null })).toMatchObject({ status: 200, body: { status: 'approved', reference: null } });
+    });
+
     it.each`
       case          | reference
       ${'a number'} | ${42}
-      ${'null'}     | ${null}
       ${'an object'} | ${{ text: 'INV-1' }}
       ${'true'}     | ${true}
+      ${'a list'}   | ${['INV-1']}
     `('rejects a reference that is $case with 400', ({ reference }) => {
       expect(sendWith({ customer: 'ana', amount: '100.00', reference })).toEqual({ status: 400, body: { error: 'reference must be text' } });
+    });
+  });
+
+  describe('RISK-TL-DUPLICATE · REQ-TL-15, REQ-TL-9: the reference is part of the same body for an Idempotency-Key', () => {
+    const post = (handler: ReturnType<typeof createHandler>, body: unknown) =>
+      handler({ method: 'POST', path: '/transfers', body: JSON.stringify(body), headers: { 'idempotency-key': 'k1' } });
+
+    it('rejects the same key with a different reference with 422, and sends nothing', () => {
+      const handler = createHandler();
+      post(handler, { customer: 'ana', amount: '100.00', reference: 'INV-1' });
+
+      expect(post(handler, { customer: 'ana', amount: '100.00', reference: 'INV-2' })).toEqual({
+        status: 422,
+        body: { error: 'This Idempotency-Key was already used for a different transfer' },
+      });
+      expect(handler({ method: 'GET', path: '/transfers/today', body: '', query: { customer: 'ana' } }).body).toEqual({ leftToday: '€4,900.00' });
+    });
+
+    it('gives the first answer to a repeat with the same reference', () => {
+      const handler = createHandler();
+      const first = post(handler, { customer: 'ana', amount: '100.00', reference: 'INV-1' });
+
+      expect(post(handler, { customer: 'ana', amount: '100.00', reference: 'INV-1' })).toEqual(first);
+    });
+
+    it('treats no reference, "" and null as the same reference: none', () => {
+      const handler = createHandler();
+      const first = post(handler, { customer: 'ana', amount: '100.00' });
+
+      expect(post(handler, { customer: 'ana', amount: '100.00', reference: '' })).toEqual(first);
+      expect(post(handler, { customer: 'ana', amount: '100.00', reference: null })).toEqual(first);
     });
   });
 });
