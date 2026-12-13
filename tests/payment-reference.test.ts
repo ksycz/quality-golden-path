@@ -80,17 +80,18 @@ describe('RISK-TL-REFERENCE-CHARS · REQ-TL-13: every character is in the EPC La
 });
 
 describe('RISK-TL-REFERENCE-CHARS, RISK-TL-REFERENCE-LENGTH, RISK-TL-INVALID, RISK-TL-MAX · REQ-TL-14: the order of checks', () => {
-  // The rows of the requirement's examples table about the order, in its order.
+  // The rows of the requirement's examples table about the order, in its order, with the references written out.
+  // The INVALID_AMOUNT row also has an invalid reference, so a reference check placed before the amount check fails it.
   it.each`
-    reference          | amount        | amountCents     | result                           | leftToday
-    ${'141 × é'}       | ${'100.00'}   | ${eur(100)}     | ${'REFERENCE_INVALID_CHARACTER'} | ${5000}
-    ${'INV-1'}         | ${'0.00'}     | ${0}            | ${'INVALID_AMOUNT'}              | ${5000}
-    ${'INV_1'}         | ${'10000.01'} | ${eur(10000.01)} | ${'AMOUNT_TOO_LARGE'}           | ${5000}
-    ${'INV_1'}         | ${'5000.01'}  | ${eur(5000.01)} | ${'REFERENCE_INVALID_CHARACTER'} | ${5000}
-    ${'141 × A'}       | ${'5000.01'}  | ${eur(5000.01)} | ${'REFERENCE_TOO_LONG'}          | ${5000}
-  `('reference $reference, sends €$amount → $result, €$leftToday left', ({ reference, amountCents, result, leftToday }) => {
-    const text = reference === '141 × é' ? 'é'.repeat(141) : reference === '141 × A' ? 'A'.repeat(141) : reference;
-    const decision = decideTransfer({ sentTodayCents: 0, amountCents, reference: text });
+    case                                     | reference          | amountCents      | result                           | leftToday
+    ${'141 × é: characters before length'}   | ${'é'.repeat(141)} | ${eur(100)}      | ${'REFERENCE_INVALID_CHARACTER'} | ${5000}
+    ${'INV-1, amount 0.00'}                  | ${'INV-1'}         | ${0}             | ${'INVALID_AMOUNT'}              | ${5000}
+    ${'INV_1, amount 0.00 (from the rule)'}  | ${'INV_1'}         | ${0}             | ${'INVALID_AMOUNT'}              | ${5000}
+    ${'INV_1, amount 10,000.01'}             | ${'INV_1'}         | ${eur(10000.01)} | ${'AMOUNT_TOO_LARGE'}            | ${5000}
+    ${'INV_1, amount 5,000.01'}              | ${'INV_1'}         | ${eur(5000.01)}  | ${'REFERENCE_INVALID_CHARACTER'} | ${5000}
+    ${'141 × A, amount 5,000.01'}            | ${'A'.repeat(141)} | ${eur(5000.01)}  | ${'REFERENCE_TOO_LONG'}          | ${5000}
+  `('$case → $result, €$leftToday left', ({ reference, amountCents, result, leftToday }) => {
+    const decision = decideTransfer({ sentTodayCents: 0, amountCents, reference });
 
     expect(answer(decision)).toBe(result);
     expect(decision.remainingTodayCents).toBe(eur(leftToday));

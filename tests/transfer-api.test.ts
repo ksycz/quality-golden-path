@@ -342,6 +342,16 @@ describe('the payment reference on POST /transfers', () => {
         body: { status: 'rejected', reason: 'REFERENCE_INVALID_CHARACTER', leftToday: '€5,000.00' },
       });
     });
+
+    it('REQ-TL-14: a reference rejection uses none of the limit: what is left today is unchanged afterwards', () => {
+      const handler = createHandler();
+      const send = (reference: string) =>
+        handler({ method: 'POST', path: '/transfers', body: JSON.stringify({ customer: 'ana', amount: '100.00', reference }) });
+      send('INV_1');
+      send('A'.repeat(141));
+
+      expect(handler({ method: 'GET', path: '/transfers/today', body: '', query: { customer: 'ana' } }).body).toEqual({ leftToday: '€5,000.00' });
+    });
   });
 
   describe('REQ-TL-11: a reference that is not text is refused before anything is decided', () => {
