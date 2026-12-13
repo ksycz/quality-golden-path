@@ -160,7 +160,50 @@ describe('test guard: weakened with a named approval', () => {
   });
 });
 
+// In CI the named approver must have an APPROVED review on the PR (unit tests: review-approval.test.ts).
+// GitHub's answer is stood in for by a data: URL; the "#" drops the path the guard appends.
+describe('test guard: in CI, the approver named in the line has approved on GitHub', () => {
+  const answering = (reviews: unknown[]) => `data:application/json,${encodeURIComponent(JSON.stringify(reviews))}#`;
+  const ci = (reviews: unknown[]) => ({
+    GITHUB_ACTIONS: 'true', GITHUB_TOKEN: 'synthetic-token', GITHUB_REPOSITORY: 'owner/repo', PR_NUMBER: '7', GITHUB_API_URL: answering(reviews),
+  });
+  const LINE = 'Test removed: merged two duplicate checks into one, approved by qa-lead';
+
+  it('passes with a warning when the named login approved', () => {
+    repo = scratchRepo(MAIN);
+    repo.remove('e2e/day.e2e.ts');
+    const result = repo.run('test-guard.mjs', LINE, ci([{ user: { login: 'qa-lead' }, state: 'APPROVED' }]));
+    expect(result.code).toBe(79);
+    expect(result.output).toContain('qa-lead approved this PR on GitHub');
+  });
+
+  it('fails when only someone else approved', () => {
+    repo = scratchRepo(MAIN);
+    repo.remove('e2e/day.e2e.ts');
+    const result = repo.run('test-guard.mjs', LINE, ci([{ user: { login: 'someone-else' }, state: 'APPROVED' }]));
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('qa-lead has no approving review on this PR');
+  });
+
+  it('fails when CI has no token or PR number to read the reviews', () => {
+    repo = scratchRepo(MAIN);
+    repo.remove('e2e/day.e2e.ts');
+    const result = repo.run('test-guard.mjs', LINE, { GITHUB_ACTIONS: 'true' });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("can't read the PR's reviews");
+  });
+});
+
 describe('test guard: on a laptop, before there is a PR description', () => {
+  it('names the approver without checking it, and says so', () => {
+    repo = scratchRepo(MAIN);
+    repo.remove('e2e/day.e2e.ts');
+    const result = guard(APPROVED);
+    expect(result.code).toBe(79);
+    expect(result.output).toContain('not checked against GitHub reviews here');
+  });
+
+
   it('warns instead of failing, and says what CI will need', () => {
     repo = scratchRepo(MAIN);
     repo.remove('e2e/day.e2e.ts');
