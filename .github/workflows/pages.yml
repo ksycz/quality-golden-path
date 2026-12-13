@@ -39,6 +39,8 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
       || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    # Takes 9-27 s; 10 minutes leaves room for npm ci with a cold cache. GitHub's default is 360.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         # The commit the gate passed on; by hand, the tip of main.
@@ -56,6 +58,8 @@ jobs:
     name: "Publish · ksycz.github.io/quality-golden-path"
     needs: build
     runs-on: ubuntu-latest
+    # Takes 8-16 s; deploy-pages itself waits up to 10 minutes for the deployment, so the job gets 15.
+    timeout-minutes: 15
     # The only job that can write: Pages, plus the short-lived token Pages uses to check where the deploy comes from.
     permissions:
       pages: write
