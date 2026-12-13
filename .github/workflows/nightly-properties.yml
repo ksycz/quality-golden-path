@@ -59,6 +59,7 @@ jobs:
           FC_NUM_RUNS: ${{ steps.seed.outputs.runs }}
         run: npx vitest run property 2>&1 | tee "$RUNNER_TEMP/properties.log"
       # fast-check prints "{ seed: …, path: "…", endOnFailure: true }" and the counterexample for each failure.
+      # Anchored at the line start, so Vitest's "::error" annotation lines, which repeat them encoded, stay out.
       - name: Failing seed and path in the summary
         if: failure()
         run: |
@@ -66,6 +67,6 @@ jobs:
             echo "### A property failed"
             echo "Reproduce it with the seed and path below, then add the counterexample to the test as a permanent example."
             echo '```'
-            grep -E 'seed: |Counterexample: |^\s*(FAIL|×) ' "$RUNNER_TEMP/properties.log" || echo "No seed line found: see the log."
+            grep -E '^ FAIL |^\{ seed: |^Counterexample: ' "$RUNNER_TEMP/properties.log" || echo "No seed line found: see the log."
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
