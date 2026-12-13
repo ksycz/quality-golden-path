@@ -21,7 +21,7 @@ on:
   push:
     branches: [main]
 
-# Read-only by default; no job needs to write.
+# Read-only by default; no job needs to write. Stage 0 adds pull-requests: read, to read the PR's reviews.
 permissions:
   contents: read
 
@@ -62,6 +62,11 @@ jobs:
   cheap:
     name: "Stage 0 · PR checks · PR title and description, names, payment data, size, tests kept, no checks switched off, secrets"
     runs-on: ubuntu-latest
+    # Job permissions replace the workflow's, so contents: read is repeated. pull-requests: read lets the test
+    # guard read the PR's reviews, to check that the "approved by <name>" login really approved it.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
@@ -107,7 +112,11 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
       # Fails when tests or assertions are removed, or a test is skipped, unless the description has the line
       # "Test removed: <what and why>, approved by <name>". That line records why; a code owner's review
-      # on GitHub approves it. Mutation testing only runs on changed source files, so it never sees a tests-only PR.
+      # on GitHub approves it, and <name> must be a login with an APPROVED review on this PR.
+      # This workflow doesn't run on a review: after the approval, re-run this job or edit the description.
+      # A sole code owner can't approve their own waiver; in this demo that is on purpose, and the only way
+      # past it is the ruleset's admin bypass, which GitHub records.
+      # Mutation testing only runs on changed source files, so it never sees a tests-only PR.
       # Runs the base branch's copy on the PR's files: a PR that changes the guard is judged by the old one;
       # its unit tests still run on the PR's code in Stage 1.
       - name: No tests removed or skipped
@@ -118,9 +127,12 @@ jobs:
         env:
           BASE_REF: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
+          GITHUB_TOKEN: ${{ github.token }} # read-only here: contents and pull-requests
+          PR_NUMBER: ${{ github.event.pull_request.number }}
       # Fails when the PR adds a comment that switches a check off (eslint-disable, biome-ignore, @ts-ignore,
       # @ts-expect-error, Stryker disable), unless the description has the line
-      # "Suppression added: <what>: <why>, approved by <name>". A code owner's review on GitHub approves it.
+      # "Suppression added: <what>: <why>, approved by <name>". A code owner's review on GitHub approves it,
+      # and <name> must be a login with an APPROVED review on this PR, as for the test guard.
       # Runs the base branch's copy, as the test guard does. A base branch without the guard yet (the PR
       # that adds it) skips it with a notice: the PR's own copy is never trusted to judge the PR.
       - name: No checks switched off · suppression comments
@@ -136,6 +148,8 @@ jobs:
         env:
           BASE_REF: origin/${{ github.base_ref }}
           PR_BODY: ${{ github.event.pull_request.body }} # passed as env, never interpolated into the script
+          GITHUB_TOKEN: ${{ github.token }} # read-only here: contents and pull-requests
+          PR_NUMBER: ${{ github.event.pull_request.number }}
       # gitleaks looks for tokens, keys and passwords in the changes.
       - name: Secrets scan
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
@@ -223,11 +237,22 @@ jobs:
         run: npm run mutation:changed 2>&1 | tee "$RUNNER_TEMP/mutation.log"
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
-      # The score, and every surviving mutant, on the run's Summary page.
+      # The score, and every surviving mutant, on the run's Summary page and in the evidence file.
       - id: summary
         name: Write results to the Summary page
         if: always()
-        run: node scripts/ci-summary.mjs mutation "$RUNNER_TEMP/mutation.log"
+        run: node scripts/ci-summary.mjs mutation "$RUNNER_TEMP/mutation.log" "$RUNNER_TEMP/mutation-evidence.json"
+      # Keep the score and the surviving mutants as a run artifact, pass or fail: a failing score is the evidence
+      # that matters most. 90 days is GitHub's default and the most a public repo allows (a private one, up to 400).
+      # Anything needed for longer, such as an audit, must be exported elsewhere before it expires.
+      - name: Keep the mutation evidence · score and surviving mutants
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mutation-evidence.json
+          if-no-files-found: warn
+          retention-days: 90
 
   # Stage 2: start the real service and call it. Runs beside Evidence, since neither needs the other.
   smoke:

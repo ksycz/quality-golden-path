@@ -165,3 +165,45 @@ describe('suppression guard: approval in the PR description', () => {
     expect(result.output).toContain('Suppression added: <what>: <why>, approved by <name>');
   });
 });
+
+// In CI the named approver must have an APPROVED review on the PR, as for the test guard
+// (unit tests: review-approval.test.ts). GitHub's answer is stood in for by a data: URL; "#" drops the path.
+describe('suppression guard: in CI, the approver named in the line has approved on GitHub', () => {
+  const answering = (reviews: unknown[]) => `data:application/json,${encodeURIComponent(JSON.stringify(reviews))}#`;
+  const ci = (reviews: unknown[]) => ({
+    GITHUB_ACTIONS: 'true', GITHUB_TOKEN: 'synthetic-token', GITHUB_REPOSITORY: 'owner/repo', PR_NUMBER: '7', GITHUB_API_URL: answering(reviews),
+  });
+  const LINE = 'Suppression added: src/limit.ts: a generated file the linter cannot parse, approved by qa-lead';
+  const suppressed = () => {
+    repo = scratchRepo(MAIN);
+    repo.change({ 'src/limit.ts': withLine('  // @ts-ignore') });
+  };
+
+  it('passes with a warning when the named login approved', () => {
+    suppressed();
+    const result = repo.run('suppression-guard.mjs', LINE, ci([{ user: { login: 'qa-lead' }, state: 'APPROVED' }]));
+    expect(result.code).toBe(79);
+    expect(result.output).toContain('qa-lead approved this PR on GitHub');
+  });
+
+  it('fails when only someone else approved', () => {
+    suppressed();
+    const result = repo.run('suppression-guard.mjs', LINE, ci([{ user: { login: 'someone-else' }, state: 'APPROVED' }]));
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('qa-lead has no approving review on this PR');
+  });
+
+  it('fails when CI has no token or PR number to read the reviews', () => {
+    suppressed();
+    const result = repo.run('suppression-guard.mjs', LINE, { GITHUB_ACTIONS: 'true' });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("can't read the PR's reviews");
+  });
+
+  it('on a laptop, names the approver without checking it, and says so', () => {
+    suppressed();
+    const result = guard(LINE);
+    expect(result.code).toBe(79);
+    expect(result.output).toContain('not checked against GitHub reviews here');
+  });
+});

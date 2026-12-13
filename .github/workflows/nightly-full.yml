@@ -4,7 +4,7 @@
 # nobody has changed lately is found here, not on a PR.
 # Runs on a schedule and by hand only: it is not a pull request check, and "gate" never waits for it.
 # It fails when the score is under mutation_score_min in quality.yml (Stryker's "break" threshold).
-# The score, and every surviving mutant, are on the run's Summary page.
+# The score, and every surviving mutant, are on the run's Summary page, and kept 90 days as a run artifact.
 # Rerun it locally with: npm test && npm run mutation
 name: Nightly full mutation run
 
@@ -43,4 +43,15 @@ jobs:
       # The score, and every surviving mutant, on the run's Summary page.
       - name: Write results to the Summary page
         if: always()
-        run: node scripts/ci-summary.mjs mutation-full "$RUNNER_TEMP/mutation.log"
+        run: node scripts/ci-summary.mjs mutation-full "$RUNNER_TEMP/mutation.log" "$RUNNER_TEMP/mutation-evidence.json"
+      # Keep the score and the surviving mutants as a run artifact, pass or fail: a failing score is the evidence
+      # that matters most. 90 days is GitHub's default and the most a public repo allows (a private one, up to 400).
+      # Anything needed for longer, such as an audit, must be exported elsewhere before it expires.
+      - name: Keep the mutation evidence · score and surviving mutants
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mutation-evidence.json
+          if-no-files-found: warn
+          retention-days: 90
