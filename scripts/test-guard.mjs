@@ -9,9 +9,10 @@
 // comments ignored. A test title gone from the base (a rename counts as removed plus added), fewer
 // assertions or more skips fails, unless the description has a line "Test removed: <what and why>,
 // approved by <name>". That line records why; the approval itself is a code owner's GitHub review, as
-// tests/, e2e/, smoke/ and the runner configs are in .github/CODEOWNERS. In CI, <name> must be a GitHub login
-// with an APPROVED review on the PR (scripts/review-approval.mjs); locally it isn't checked, and the output
-// says so. Moving a test to another file is fine.
+// tests/, e2e/, smoke/ and the runner configs are in .github/CODEOWNERS. In CI, <name> must be a code owner
+// (a user in the base branch's .github/CODEOWNERS) with an APPROVED review on the PR
+// (scripts/review-approval.mjs); locally neither is checked, and the output says so.
+// Moving a test to another file is fine.
 // It counts, it doesn't read: a loosened assertion (toBe to toBeDefined) is for mutation testing and the reviewer.
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -321,7 +322,8 @@ const body = process.env.PR_BODY;
 const approval = body?.match(/^\s*Test removed:\s*(\S.*\bapproved by\s+\S.*)$/im)?.[1];
 
 if (approval) {
-  // In CI the named login must have approved the PR on GitHub; locally it isn't checked (scripts/review-approval.mjs).
+  // In CI the named login must be a code owner and have approved the PR on GitHub; locally neither is checked
+  // (scripts/review-approval.mjs).
   const { ok, note } = await checkApprover(approval);
   if (!ok) fail(`Tests weakened ${what}\n  The description says "${approval}", but: ${note}\n  ${who}.`);
   console.log(`${c.amber('!')} Tests weakened ${what}\n  Approved in the description: "${approval}". ${note} ${who}.`);

@@ -9,7 +9,8 @@
 // this branch left the base fails, unless the description has a line
 // "Suppression added: <what>: <why>, approved by <name>", with both <what> and <why> written out. The same words in a string, a regex, a Markdown
 // file or the middle of a comment's prose switch nothing off, so they don't count. In CI, <name> must be a
-// GitHub login with an APPROVED review on the PR (scripts/review-approval.mjs); locally it isn't checked.
+// code owner (a user in the base branch's .github/CODEOWNERS) with an APPROVED review on the PR
+// (scripts/review-approval.mjs); locally neither is checked.
 // Directives are compared by their text: one moved within or between files passes, one changed or
 // widened (a next-line rule to a whole-file disable) counts as removed plus added, so it fails.
 
@@ -118,7 +119,8 @@ const approval = [...(body ?? '').matchAll(/^\s*Suppression added:\s*(.*?),\s*ap
   ?.line.replace(/^Suppression added:\s*/i, '');
 
 if (approval) {
-  // In CI the named login must have approved the PR on GitHub; locally it isn't checked (scripts/review-approval.mjs).
+  // In CI the named login must be a code owner and have approved the PR on GitHub; locally neither is checked
+  // (scripts/review-approval.mjs).
   const { ok, note } = await checkApprover(approval);
   if (!ok) fail(`Suppression comments added ${what}\n  The description says "${approval}", but: ${note}\n  ${who}.`);
   console.log(`${c.amber('!')} Suppression comments added ${what}\n  Approved in the description: "${approval}". ${note} ${who}.`);
