@@ -29,6 +29,7 @@ The daily limit and the total sent today come from our own system, not from the 
 
 | Sent today | Amount | Limit | Decision | Left today |
 |---|---|---|---|---|
+| 0.00 | 4,999.99 | 5,000.00 | approved | 0.01 |
 | 0.00 | 5,000.00 | 5,000.00 | approved | 0.00 |
 | 0.00 | 5,000.01 | 5,000.00 | rejected `LIMIT_EXCEEDED` | 5,000.00 |
 | 4,999.99 | 0.01 | 5,000.00 | approved | 0.00 |

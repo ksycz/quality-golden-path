@@ -17,6 +17,7 @@ All amounts are whole **cents** (integers), as in the daily limit.
 
 | Sent today | Amount | Limit | Decision | Left today |
 |---|---|---|---|---|
+| 0.00 | 9,999.99 | 20,000.00 | approved | 10,000.01 |
 | 0.00 | 10,000.00 | 20,000.00 | approved | 10,000.00 |
 | 0.00 | 10,000.01 | 20,000.00 | rejected `AMOUNT_TOO_LARGE` | 20,000.00 |
 | 0.00 | 10,000.01 | 5,000.00 | rejected `AMOUNT_TOO_LARGE` | 5,000.00 |
