@@ -59,7 +59,7 @@ In the order it landed.
 | 47 | ci: end to end gets a time limit too | Stage 3 · End to end has a time limit, like smoke: `timeout-minutes: 10` on the job, which takes under a minute, and `--global-timeout` of 2 minutes on the Playwright run, whose tests take a few seconds. A hung browser or server stops in minutes, not after GitHub's 6-hour default. `requirements/idempotent-transfers.md` is accepted, now that its code and tests are merged |
 | 48 | ci: the Evidence job's name has no stage words | The mutation job is called `Evidence · mutation score ≥ 80% on changed code`. "Beside Stages 2–3" read as unclear; the README says when it runs instead: after Stage 1, at the same time as Stages 2 and 3. Only the gate is a required check, so no branch rule changes |
 | 49 | test: property seeds and missing boundary tests | Property tests run with a fixed fast-check seed and 100 runs on every PR, and with a random seed and 20,000 runs each night in a workflow that is not a PR check; a failing input it finds becomes a permanent example. The properties take their answers from the requirement, not the code's formula, and the €10,000 maximum is a literal from REQ-TL-7. New boundary tests: €4,999.99 under the daily limit, €9,999.99 under the maximum, and customer ids of 0 and 1 characters |
-| 50 | docs: the customer id rule and two "one cent under" examples | `requirements/customer-id.md` writes down REQ-TL-10, the customer id rule (1 to 40 lowercase letters, digits or dashes, else 400) that until now lived only in `src/transfer-api.ts` and its tests. The daily limit gains the example €4,999.99 with nothing sent (approved, €0.01 left) and the maximum gains €9,999.99 (approved), so each limit has an example just under it, as the tests in row 49 do |
+| 50 | docs: the customer id rule and two "one cent under" examples | `requirements/customer-id.md` writes down REQ-TL-10, the customer id rule (1 to 40 lowercase letters, digits or dashes, else 400) that until now lived only in `src/transfer-api.ts` and its tests. The daily limit gains the example €4,999.99 with nothing sent (approved, €0.01 left) and the maximum gains €9,999.99 (approved), so each limit has an example just under it, as the tests in row 49 do. Next gains three fintech items: when "today" starts, a ledger invariant with reconciliation, and an audit trail; Later gains two transfers at the same moment |
 
 ## Next
 
@@ -69,6 +69,9 @@ In the order they will be built. The first one closes the biggest gap between th
 |---|---|---|---|
 | 1 | Scheduled synthetic check | A Playwright check against the live dashboard every few hours; a failure opens an issue | Confirm it |
 | 2 | Renovate | Dependency updates as small PRs, held for a week after release, so they go through the same gates | Prove it |
+| 3 | When "today" starts | The daily limit resets at midnight, but the requirement leaves out which time zone and what happens on the two daylight-saving days. Off-by-one-hour resets are a common bug in payment limits. Open question for the requirement's owner: the rule itself, for example "the day starts at midnight Europe/Prague". Then boundary tests at 23:59:59 and 00:00:00, and on both daylight-saving days, with a fake clock | Prove it |
+| 4 | Ledger invariant and reconciliation | A property test: over any sequence of transfers, what is left equals the limit minus the sum of approved transfers, and is never negative. A reconciliation check compares the day ledger with the list of transfers that were sent and reports every difference | Prove it |
+| 5 | Audit trail | Every decision, approved or rejected, is recorded with its reason, and the record can only be added to. Tests check that a rejection is recorded too, and that no record can be changed or removed | Prove it |
 
 ## Later
 
@@ -80,6 +83,7 @@ Ideas worth doing once the above is in place. Each needs more than this repo has
 - **AI Advisor.** An AI reviewer that comments on PRs, checked against a set of known good and bad PRs before anyone relies on it. It advises; a person still approves.
 - **Canary release.** Send a small share of real traffic to a new version and roll back on errors. Needs a real deployment.
 - **Accessibility checks.** Run @axe-core/playwright on the transfer page in Stage 3, the end-to-end tests, so a missing label or poor contrast fails the PR.
+- **Two transfers at the same moment.** Two requests that together go over the limit must not both be approved. Out of scope while the demo handles one request at a time; it matters once requests can overlap, for example with a database and more than one server.
 - **More browsers.** Add Firefox and WebKit to the e2e projects once customers use them enough to justify the extra CI time.
 - **Count reviewable lines.** The PR size check already skips lock files and reports. Table-style test data and docs could count for less than logic, so a PR isn't split along a bad seam, such as code apart from its tests, just to get under 400.
 - **Test the PR size limit on real data.** Once the dashboard has real PRs, chart size against time to first review and to merge. If the curve bends well before or after 400, move the limit in `quality.yml`.
