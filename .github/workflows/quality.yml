@@ -115,7 +115,7 @@ jobs:
       # on GitHub approves it, and <name> must be a login with an APPROVED review on this PR.
       # This workflow doesn't run on a review: after the approval, re-run this job or edit the description.
       # A sole code owner can't approve their own waiver; in this demo that is on purpose, and the only way
-      # past it is the ruleset's admin bypass, which GitHub records.
+      # past it is changing the ruleset itself (it has no bypass list).
       # Mutation testing only runs on changed source files, so it never sees a tests-only PR.
       # Runs the base branch's copy on the PR's files: a PR that changes the guard is judged by the old one;
       # its unit tests still run on the PR's code in Stage 1.
