@@ -33,7 +33,7 @@ defaults:
 # Agents push often: on a PR, a new push cancels the PR's older run.
 # Every run on main finishes: each gets its own group (its run id), so no later merge cancels it.
 # cancel-in-progress: false alone is not enough: a group holds one running and at most one pending
-# run, and a newer run cancels the pending one, so with three quick merges the middle run never ran.
+# run, and a newer run cancels the pending one, so with three quick merges the middle run would never run.
 # "queue: max" keeps up to 100 pending runs, but GitHub rejects it next to cancel-in-progress: true,
 # which PRs need. (GitHub docs, "Control the concurrency of workflows and jobs".)
 concurrency:
