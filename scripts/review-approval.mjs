@@ -20,7 +20,7 @@ export function hasApproved(name, reviews) {
 export async function fetchReviews({ token, repository, pr, api = 'https://api.github.com' }) {
   const reviews = [];
   for (let page = 1; ; page++) {
-    const res = await fetch(`${api}/repos/${repository}/pulls/${pr}/reviews?per_page=100&page=${page}`, {
+    const res = await globalThis.fetch(`${api}/repos/${repository}/pulls/${pr}/reviews?per_page=100&page=${page}`, {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' },
     });
     if (!res.ok) throw new Error(`GitHub answered ${res.status} when reading the PR's reviews`);
