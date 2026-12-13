@@ -1,0 +1,77 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests"
+  ],
+  "semanticCommits": "enabled",
+  "dependencyDashboard": true,
+  "packageRules": [
+    {
+      "description": "Wait 3 days before an npm update is proposed. A release that is yanked or compromised usually shows up in that window. GitHub Actions and .nvmrc are not delayed.",
+      "matchManagers": [
+        "npm"
+      ],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Bundle non-major devDependency updates into one Monday pull request, so a person reviews one PR a week instead of one per package.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchDepTypes": [
+        "devDependencies"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "non-major devDependencies",
+      "schedule": [
+        "before 6am on monday"
+      ]
+    },
+    {
+      "description": "No automerge: every change in this lab is reviewed by a person, a dependency update included.",
+      "matchPackageNames": [
+        "*"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "PR body: npm updates. It has the sections scripts/pr-description.mjs requires, so the PR checks pass. One note per PR: the three body rules don't overlap.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchDepNames": [
+        "!node",
+        "!@types/node"
+      ],
+      "prBodyNotes": [
+        "## What and why\n\nRenovate updates the npm packages listed in the table below: bug fixes, security fixes and new features.\n\n{{#if isMajor}}A major version can include breaking changes: read the release notes below and check any failing CI job.{{else}}A minor or patch update; every gate must pass before it merges.{{/if}}\n\n## Tier 1 only\n\n- **Requirement:** None: a dependency update changes no requirement.\n- **Risks touched:** None directly. The existing tests and mutation gate show whether the update changes behaviour.\n- **Test intent:** None new. The existing suite must stay green on the updated versions.\n\n## How to test locally\n\n```bash\ngit fetch origin {{{branchName}}} && git switch {{{branchName}}}\nnvm install && nvm use\nnpm ci\n```\n\n```bash\nnpm run gates   # every gate CI runs, including mutation testing\nnpm ls --all >/dev/null && echo 'dependency tree OK'\n```\n\n## Not tested, and why\n\nOnly what the existing tests and gates cover. Read the release notes below for changes the tests may not reach.\n\n## Checklist\n\n- [x] No test was removed or weakened (or a code owner approves it in a GitHub review, and a line `Test removed: <what and why>, approved by <name>` records why)\n- [x] No check switched off by a comment (or a code owner approves it in a GitHub review, and a line `Suppression added: <what>: <why>, approved by <name>` records why)\n- [x] New dependencies named with a reason, one line each: `New dependency: <name>: <why it is needed>` (or none)\n- [x] Only synthetic data, no secrets\n- [x] Agent-written: no. Renovate opened this PR; a code owner reviews it before merge."
+      ]
+    },
+    {
+      "description": "PR body: GitHub Actions updates, which only run on GitHub.",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchDepNames": [
+        "!node"
+      ],
+      "prBodyNotes": [
+        "## What and why\n\nRenovate updates the GitHub Actions used in `.github/workflows/`, listed in the table below. GitHub retires old action versions.\n\n{{#if isMajor}}A major version can include breaking changes: read the release notes below and check any failing CI job.{{else}}A minor or patch update; every gate must pass before it merges.{{/if}}\n\n## Tier 1 only\n\n- **Requirement:** None: a dependency update changes no requirement.\n- **Risks touched:** None directly. The existing tests and mutation gate show whether the update changes behaviour.\n- **Test intent:** None new. The existing suite must stay green on the updated versions.\n\n## How to test locally\n\nNothing to run locally: GitHub Actions only run on GitHub.\n\n- Open the **Checks** tab and confirm every job that uses the updated action is green.\n\n## Not tested, and why\n\nWorkflows that don't run on a pull request (`pages.yml`, the nightly runs) run with the new version only after merge. Check their next run.\n\n## Checklist\n\n- [x] No test was removed or weakened (or a code owner approves it in a GitHub review, and a line `Test removed: <what and why>, approved by <name>` records why)\n- [x] No check switched off by a comment (or a code owner approves it in a GitHub review, and a line `Suppression added: <what>: <why>, approved by <name>` records why)\n- [x] New dependencies named with a reason, one line each: `New dependency: <name>: <why it is needed>` (or none)\n- [x] Only synthetic data, no secrets\n- [x] Agent-written: no. Renovate opened this PR; a code owner reviews it before merge."
+      ]
+    },
+    {
+      "description": "PR body: Node.js updates (.nvmrc and @types/node).",
+      "matchDepNames": [
+        "node",
+        "@types/node"
+      ],
+      "prBodyNotes": [
+        "## What and why\n\nRenovate updates the Node.js version (`.nvmrc`) or the Node.js type definitions.\n\n{{#if isMajor}}A major version can include breaking changes: read the release notes below and check any failing CI job.{{else}}A minor or patch update; every gate must pass before it merges.{{/if}}\n\n## Tier 1 only\n\n- **Requirement:** None: a dependency update changes no requirement.\n- **Risks touched:** None directly. The existing tests and mutation gate show whether the update changes behaviour.\n- **Test intent:** None new. The existing suite must stay green on the updated versions.\n\n## How to test locally\n\n```bash\ngit fetch origin {{{branchName}}} && git switch {{{branchName}}}\nnvm install && nvm use\nnpm ci\n```\n\n```bash\nnode -v         # prints the new version\nnpm run gates   # every gate CI runs, including mutation testing\n```\n\n## Not tested, and why\n\nOnly what the existing tests and gates cover.\n\n## Checklist\n\n- [x] No test was removed or weakened (or a code owner approves it in a GitHub review, and a line `Test removed: <what and why>, approved by <name>` records why)\n- [x] No check switched off by a comment (or a code owner approves it in a GitHub review, and a line `Suppression added: <what>: <why>, approved by <name>` records why)\n- [x] New dependencies named with a reason, one line each: `New dependency: <name>: <why it is needed>` (or none)\n- [x] Only synthetic data, no secrets\n- [x] Agent-written: no. Renovate opened this PR; a code owner reviews it before merge."
+      ]
+    }
+  ]
+}
