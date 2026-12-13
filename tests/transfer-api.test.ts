@@ -95,6 +95,7 @@ describe('the transfer page API', () => {
   it.each`
     case                             | query
     ${'no customer'}                 | ${undefined}
+    ${'an empty id'}                 | ${{ customer: '' }}
     ${'an id of 41 characters'}      | ${{ customer: 'a'.repeat(41) }}
     ${'an id with capital letters'}  | ${{ customer: 'Ana' }}
   `('GET /transfers/today rejects $case with 400', ({ query }) => {
@@ -102,6 +103,10 @@ describe('the transfer page API', () => {
       status: 400,
       body: { error: 'customer must be 1 to 40 lowercase letters, digits or dashes' },
     });
+  });
+
+  it('accepts a customer id of 1 character', () => {
+    expect(page()({ method: 'GET', path: '/transfers/today', body: '', query: { customer: 'a' } })).toMatchObject({ status: 200 });
   });
 
   it('accepts a customer id of exactly 40 characters', () => {

@@ -29,6 +29,16 @@ describe('RISK-TL-BOUNDARY, RISK-TL-PARTIAL, RISK-TL-INVALID, RISK-TL-REMAINING 
   });
 });
 
+// One cent under the limit, the third side of the boundary next to the table's "exactly at" and "one cent over"
+// rows. Not a row of the requirement's examples table, so it is kept out of the table test above.
+describe('RISK-TL-BOUNDARY · REQ-TL-1: one cent under the limit is approved', () => {
+  it('approves €4,999.99 when nothing was sent before, with €0.01 left', () => {
+    const decision = decideTransfer({ sentTodayCents: 0, amountCents: eur(4999.99) });
+
+    expect(decision).toEqual({ status: 'approved', remainingTodayCents: eur(0.01) });
+  });
+});
+
 describe('RISK-TL-PARTIAL · REQ-TL-2: nothing goes through once the limit is used up', () => {
   it('rejects even one cent when €5,000 has already been sent', () => {
     const decision = decideTransfer({ sentTodayCents: eur(5000), amountCents: eur(0.01) });
@@ -101,6 +111,10 @@ describe('RISK-TL-MAX · REQ-TL-7: one transfer is at most €10,000', () => {
 
   it('allows exactly €10,000 when the daily limit has room', () => {
     expect(decideTransfer({ ...roomy, amountCents: eur(10000) })).toEqual({ status: 'approved', remainingTodayCents: eur(10000) });
+  });
+
+  it('allows €9,999.99, one cent under the maximum', () => {
+    expect(decideTransfer({ ...roomy, amountCents: eur(9999.99) })).toEqual({ status: 'approved', remainingTodayCents: eur(10000.01) });
   });
 
   it('rejects €10,000.01 as too large, and leaves what is left unchanged', () => {
