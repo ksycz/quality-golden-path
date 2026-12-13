@@ -1,5 +1,6 @@
 // Turns a gate's saved output into a one-line result for the GitHub run page.
-// Run (CI only): node scripts/ci-summary.mjs <tests|risks|mutation|smoke|e2e> <log file>
+// Run (CI only): node scripts/ci-summary.mjs <tests|risks|mutation|mutation-full|smoke|e2e> <log file>
+// mutation-full is the nightly run on all code (nightly-full.yml): the same result, its own heading.
 //
 // It writes the result two ways:
 //   - as a job output, so the final "gate" job can put it in its table on the run's Summary page;
@@ -13,13 +14,13 @@ import { RESULT } from './lib.mjs';
 
 const [kind, logFile] = process.argv.slice(2);
 const log = existsSync(logFile) ? stripVTControlCharacters(readFileSync(logFile, 'utf8')) : '';
-const result = RESULT[kind]?.(log) ?? 'no result: see the job log';
+const result = RESULT[kind === 'mutation-full' ? 'mutation' : kind]?.(log) ?? 'no result: see the job log';
 
-const sections = { tests: 'Tests', risks: 'Risks have tests', mutation: 'Mutation score on changed code', smoke: 'Smoke tests', e2e: 'End-to-end tests' };
+const sections = { tests: 'Tests', risks: 'Risks have tests', mutation: 'Mutation score on changed code', 'mutation-full': 'Mutation score on all code', smoke: 'Smoke tests', e2e: 'End-to-end tests' };
 const lines = [`### ${sections[kind] ?? kind}`, '', `**${result}**`, ''];
 
 // Mutation: list every surviving mutant, i.e. a code change no test noticed.
-if (kind === 'mutation' && existsSync('reports/mutation/mutation.json')) {
+if (kind.startsWith('mutation') && existsSync('reports/mutation/mutation.json')) {
   const report = JSON.parse(readFileSync('reports/mutation/mutation.json', 'utf8'));
   const survived = Object.entries(report.files).flatMap(([file, { source, mutants }]) =>
     mutants

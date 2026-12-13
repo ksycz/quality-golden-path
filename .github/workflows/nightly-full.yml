@@ -1,0 +1,46 @@
+# Nightly full run: the whole test suite, then mutation testing on all the code stryker.config.mjs mutates
+# (src/, .claude/hooks/, scripts/payment-data.mjs), not only what the last change touched.
+# Pull requests and pushes to main mutate only the changed files, so a mutant that survives in code
+# nobody has changed lately is found here, not on a PR.
+# Runs on a schedule and by hand only: it is not a pull request check, and "gate" never waits for it.
+# It fails when the score is under mutation_score_min in quality.yml (Stryker's "break" threshold).
+# The score, and every surviving mutant, are on the run's Summary page.
+# Rerun it locally with: npm test && npm run mutation
+name: Nightly full mutation run
+
+on:
+  schedule:
+    - cron: '43 3 * * *' # 03:43 UTC every night: off the hour, and apart from the property search at 03:17
+  workflow_dispatch:
+
+# Read-only: the job only reads the code.
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  full:
+    name: "Nightly · all tests · mutation score ≥ 80% on all code"
+    runs-on: ubuntu-latest
+    # A full Stryker run took 55 s on an 8-core laptop on 2026-12-13 (1,164 mutants, 57 s with startup).
+    # A GitHub runner has fewer cores, so expect a few minutes. 15 minutes leaves room for that and a
+    # cold npm cache, and stops a hung mutant long before GitHub's 6-hour default.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version-file: .nvmrc, cache: npm }
+      - name: Install exact dependencies
+        run: npm ci --ignore-scripts
+      - name: All tests
+        run: npm test
+      - name: Mutation testing on all code · Tier 1 needs 80%
+        run: npm run mutation 2>&1 | tee "$RUNNER_TEMP/mutation.log"
+      # The score, and every surviving mutant, on the run's Summary page.
+      - name: Write results to the Summary page
+        if: always()
+        run: node scripts/ci-summary.mjs mutation-full "$RUNNER_TEMP/mutation.log"
