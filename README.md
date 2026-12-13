@@ -47,6 +47,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 | `requirements/daily-transfer-limit.md` | The requirement: the source of truth for every test |
 | `requirements/transfer-maximum.md` | The maximum for one transfer, €10,000.00. REQ-TL-6 is left out on purpose: it is the demo's rule in pull request 9 |
 | `requirements/idempotent-transfers.md` | A repeated transfer is sent once: the `Idempotency-Key` header on `POST /transfers` (REQ-TL-9) |
+| `requirements/customer-id.md` | What a customer id may be: 1 to 40 lowercase letters, digits or dashes (REQ-TL-10) |
 | `risks.yml` | The risk list, each risk with a likelihood: high if seen in this repo, medium with no evidence yet or seen elsewhere, low if prevented by design and never seen. Impact comes from the tier in `quality.yml`. Tests name the risk they prove |
 | `src/transfer-limit.ts` | `decideTransfer()`: approve or reject a transfer |
 | `tests/` | Example tests from the requirement, plus property-based tests |
