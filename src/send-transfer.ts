@@ -13,10 +13,10 @@ export type SendResult = TransferDecision & {
 };
 
 /** Decides the transfer and, only when it is approved, adds it to the customer's day total. */
-export function sendTransfer(ledger: DayLedger, customer: string, amountText: string): SendResult {
+export function sendTransfer(ledger: DayLedger, customer: string, amountText: string, reference: string | null = null): SendResult {
   // Text that isn't a euro amount becomes NaN, which decideTransfer rejects as INVALID_AMOUNT (REQ-TL-3).
   const amountCents = parseEuros(amountText) ?? Number.NaN;
-  const decision = decideTransfer({ amountCents, sentTodayCents: ledger.sentToday(customer) });
+  const decision = decideTransfer({ amountCents, sentTodayCents: ledger.sentToday(customer), reference: reference ?? '' });
   if (decision.status === 'approved') ledger.add(customer, amountCents);
 
   const leftToday = formatEuros(decision.remainingTodayCents);
@@ -33,12 +33,14 @@ export function sendTransferOnce(
   key: string,
   customer: string,
   amountText: string,
+  reference: string | null = null,
 ): SendResult | 'KEY_REUSED' {
   // The amount is compared in cents, so 4000 and 4000.00 are the same transfer; text that isn't an amount, as typed.
-  const request = JSON.stringify([customer, parseEuros(amountText) ?? amountText]);
+  // The reference is part of the body too (REQ-TL-15); "" and null are the same: none.
+  const request = JSON.stringify([customer, parseEuros(amountText) ?? amountText, reference || null]);
   const seen = keys.find(key);
   if (seen) return seen.request === request ? seen.answer : 'KEY_REUSED';
-  const answer = sendTransfer(ledger, customer, amountText);
+  const answer = sendTransfer(ledger, customer, amountText, reference);
   keys.keep(key, request, answer);
   return answer;
 }
@@ -52,5 +54,7 @@ function messageFor(decision: TransferDecision, amountCents: number, leftToday: 
   if (decision.status === 'approved') return `Sent ${formatEuros(amountCents)}. You can send ${leftToday} more today.`;
   if (decision.reason === 'LIMIT_EXCEEDED') return `Not sent: this would go over your daily limit. You can send ${leftToday} more today.`;
   if (decision.reason === 'AMOUNT_TOO_LARGE') return `Not sent: the most you can send in one transfer is ${formatEuros(MAX_TRANSFER_CENTS)}.`;
+  if (decision.reason === 'REFERENCE_INVALID_CHARACTER') return "Not sent: the reference may only use letters a-z, digits, spaces and / - ? : ( ) . , ' +";
+  if (decision.reason === 'REFERENCE_TOO_LONG') return 'Not sent: the reference can be at most 140 characters.';
   return 'Not sent: enter an amount in euros, like 25.00.';
 }

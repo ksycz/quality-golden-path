@@ -72,15 +72,19 @@ function send(ledger: DayLedger, keys: IdempotencyKeys<SendResult>, body: string
   if (key !== undefined && !isIdempotencyKey(key)) return badRequest('Idempotency-Key must be 1 to 100 characters');
   const input = parseObject(body);
   if (typeof input === 'string') return badRequest(input);
-  const { customer, amount } = input;
+  const { customer, amount, reference = null } = input;
   if (!isCustomerId(customer)) return badRequest(CUSTOMER_ERROR);
   if (typeof amount !== 'string') return badRequest('amount must be text, like "25.00"');
+  // Optional; null means none, like "" (REQ-TL-11).
+  if (reference !== null && typeof reference !== 'string') return badRequest('reference must be text');
   // A rejected transfer is still a successful answer: 200, with the reason and message in the body.
-  if (key === undefined) return { status: 200, body: sendTransfer(ledger, customer, amount) };
-  const answer = sendTransferOnce(ledger, keys, key, customer, amount);
+  // The answer carries the reference exactly as sent; "" and null both mean none (REQ-TL-11, REQ-TL-15).
+  const kept = reference || null;
+  if (key === undefined) return { status: 200, body: { ...sendTransfer(ledger, customer, amount, kept), reference: kept } };
+  const answer = sendTransferOnce(ledger, keys, key, customer, amount, kept);
   // 422 for a key reused on a different transfer, as the IETF Idempotency-Key draft advises.
   if (answer === 'KEY_REUSED') return { status: 422, body: { error: 'This Idempotency-Key was already used for a different transfer' } };
-  return { status: 200, body: answer };
+  return { status: 200, body: { ...answer, reference: kept } };
 }
 
 // The body as a JSON object, or the error message to send back.
