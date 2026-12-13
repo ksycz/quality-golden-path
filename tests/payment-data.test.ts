@@ -152,3 +152,57 @@ describe('Payment data rules: payment providers\' documented test values are all
     expect(findPaymentData(value)).toHaveLength(1);
   });
 });
+
+// Real-looking values in the formats they turn up in: JSON, CSV, code, and next to dates, CVVs and expiry dates.
+describe('Payment data rules: an IBAN ends at any character that is not a letter or digit', () => {
+  it.each([
+    ['inside a JSON string', `{"iban":"${IBAN}"}`],
+    ['followed by a comma', `${IBAN},x`],
+    ['followed by a semicolon', `${IBAN};`],
+    ['followed by a closing parenthesis', `(${IBAN})`],
+    ['followed by a closing bracket', `[${IBAN}]`],
+    ['followed by a backtick', `\`${IBAN}\``],
+    ['followed by a tab', `${IBAN}\tx`],
+    ['followed by an equals sign', `${IBAN}=x`],
+    ['in groups of four, followed by a comma', `${grouped(IBAN)},x`],
+  ])('finds an IBAN %s', (_, text) => {
+    expect(findPaymentData(text)).toEqual([{ line: 1, kind: 'IBAN-like string' }]);
+  });
+});
+
+describe('Payment data rules: a card number is found next to other short numbers', () => {
+  it.each([
+    ['followed by a CVV', `${CARD} 123`],
+    ['after a date', `2026-12-11 ${CARD}`],
+    ['after a single digit', `1 ${CARD}`],
+    ['in groups of four, followed by an expiry date', `${grouped(CARD)} 12/27`],
+    ['in groups of four, followed by a CVV', `${grouped(CARD)} 123`],
+    ['in groups of four with dots', grouped(CARD, '.')],
+    ['in groups of four, after a date', `2026-12-11 ${grouped(CARD)}`],
+  ])('finds a card number %s, once', (_, text) => {
+    expect(findPaymentData(text)).toEqual([{ line: 1, kind: 'card-like number' }]);
+  });
+
+  it('finds two card numbers next to each other as two', () => {
+    expect(card(`${grouped(CARD)} ${grouped(cardOfLength(16))}`)).toHaveLength(2);
+  });
+});
+
+describe('Payment data rules: long numbers, hashes and words that are not payment data are left alone', () => {
+  it.each([
+    // No run of whole groups in it has 13 to 19 digits and passes Luhn.
+    ['a long order number in groups', '1234 5678 9012 3456 7890'],
+    ['a reference number in groups that fails Luhn', `ref ${grouped(breakCheckDigit(CARD))} 12/27`],
+    ['a commit hash', 'commit 3655218a0c9e4b7d1f2a6e8c5b3d9f0a1c2e4b6d'],
+    ['ordinary words and short numbers', 'Pay to the order of Acme, 2026-12-11, ref 12345; see (page 3) [v1.2.3] `ok`.'],
+  ])('ignores %s', (_, text) => {
+    expect(findPaymentData(text)).toEqual([]);
+  });
+
+  it.each([
+    ...STRIPE_CARDS.flatMap((value) => [`${grouped(value)} 12/27 123`, `2026-12-11 ${value}`, grouped(value, '.')]),
+    ...STRIPE_IBANS.flatMap((value) => [`{"iban":"${value}"}`, `${value},x`, `(${grouped(value)})`]),
+  ])('ignores Stripe test value in %s', (text) => {
+    expect(findPaymentData(text)).toEqual([]);
+  });
+});

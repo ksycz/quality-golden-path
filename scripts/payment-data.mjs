@@ -58,8 +58,9 @@ export function findPaymentData(text) {
     // An IBAN may be stuck to letters before it (ibanDE…, IBANDE…), and to a letter after it where the letter case flips (DE…1x).
     // Every extra place a candidate may start or end is another roughly 1 in 97 chance that ordinary text passes MOD 97,
     // so: a candidate starts only after letters alone back to the last non-letter, non-digit (never after a digit, so
-    // commit hashes and other hex stay quiet); it ends only at the end of a group, or right before a letter in the other
-    // case; and it counts only if MOD 97 and the length rules pass.
+    // commit hashes and other hex stay quiet); it ends only right before a character that is not a letter or digit
+    // (a separator, punctuation, a quote, a tab or the end of the line), or right before a letter in the other case;
+    // and it counts only if MOD 97 and the length rules pass.
     // Known misses: an IBAN followed by a letter in its own case reads as one longer string that runs on into more letters,
     // so it is not flagged, which keeps ordinary words quiet; an IBAN right after a digit; and an IBAN split across two
     // lines, since each line is read on its own.
@@ -78,7 +79,7 @@ export function findPaymentData(text) {
         if ('.- '.includes(text[k])) continue;
         iban += text[k].toUpperCase();
         const next = line[m.index + k + 1] ?? ' ';
-        const ends = '.- '.includes(next) || (/[a-z]/i.test(next) && (next !== next.toUpperCase()) !== lower);
+        const ends = !/[A-Za-z0-9]/.test(next) || (/[a-z]/i.test(next) && (next !== next.toUpperCase()) !== lower);
         if (ends && isIban(iban)) {
           length = k + 1;
           break;
@@ -92,11 +93,29 @@ export function findPaymentData(text) {
       rest = rest.slice(0, m.index) + '_'.repeat(length) + rest.slice(m.index + length);
       shape.lastIndex = m.index + length;
     }
-    // 13 to 19 digits, optionally separated by spaces or dashes: the shape of a card number.
-    // No digit right before or after, so a card stuck to letters (pan_4…) is found, but digits inside a longer number aren't.
-    for (const m of rest.matchAll(/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g)) {
-      const digits = m[0].replace(/\D/g, '');
-      if (luhn(digits) && !/^0+$/.test(digits) && !PROVIDER_TEST_VALUES.has(digits)) findings.push({ line: i + 1, kind: 'card-like number' });
+    // Card numbers: a run of digit groups, each separated from the next by one space, dot or dash. People print a card
+    // as one group or in groups of four, and short numbers often sit next to it (a date before it, a CVV or an expiry
+    // date after it), so every stretch of whole groups holding 13 to 19 digits is tried, from the left, shortest first.
+    // No digit right before or after a group, so a card stuck to letters (pan_4…) is found, but digits inside a longer
+    // number aren't. A stretch that passes Luhn is one card: it is reported once (unless it is all zeros or a provider's
+    // test value) and the search goes on after it, so its own groups aren't read again.
+    // Known misses: a card whose groups are split by more than one character (", " or " / "); a card split across two
+    // lines; and, about 1 time in 10, a card right after a short number, when the short number and the card's first groups
+    // pass Luhn together: that stretch is reported instead, so the line is still flagged, but the card's groups after it
+    // are not read again.
+    for (const run of rest.matchAll(/(?<!\d)\d+(?:[ .-]\d+)*(?!\d)/g)) {
+      const groups = run[0].split(/[ .-]/);
+      for (let start = 0; start < groups.length; start++) {
+        let digits = '';
+        for (let end = start; end < groups.length; end++) {
+          digits += groups[end];
+          if (digits.length > 19) break;
+          if (digits.length < 13 || !luhn(digits) || /^0+$/.test(digits)) continue;
+          if (!PROVIDER_TEST_VALUES.has(digits)) findings.push({ line: i + 1, kind: 'card-like number' });
+          start = end;
+          break;
+        }
+      }
     }
     for (let n = 0; n < ibans; n++) findings.push({ line: i + 1, kind: 'IBAN-like string' });
   });
