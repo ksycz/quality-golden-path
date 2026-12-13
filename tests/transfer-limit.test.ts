@@ -9,9 +9,8 @@ import { eur } from './money';
 // requirement has one: REQ-TL-5 and REQ-TL-8 have none. All amounts are in euros via eur().
 
 describe('RISK-TL-BOUNDARY, RISK-TL-PARTIAL, RISK-TL-INVALID, RISK-TL-REMAINING · REQ-TL-1, REQ-TL-2, REQ-TL-3, REQ-TL-4: the examples table from the requirement', () => {
-  // Default limit: 5,000.00 EUR. The requirement file's rows in its order, except two that have their own tests:
-  // row 1 (nothing sent, 4,999.99) in the RISK-TL-BOUNDARY · REQ-TL-1 describe below, and row 7 (5,000.00 sent, -1.00)
-  // in the RISK-TL-INVALID · REQ-TL-3 describe below.
+  // Default limit: 5,000.00 EUR. The requirement file's rows in its order, except row 1 (nothing sent, 4,999.99):
+  // the RISK-TL-BOUNDARY · REQ-TL-1 describe below tests it by name.
   // Amounts are in cents: eur() would round half a cent to a whole cent, so that row is written as 0.5.
   // it.each with a table: every row becomes its own test, and $sentToday, $amount… in the
   // test name are replaced by that row's values, so a failure says exactly which row broke.
@@ -22,6 +21,7 @@ describe('RISK-TL-BOUNDARY, RISK-TL-PARTIAL, RISK-TL-INVALID, RISK-TL-REMAINING 
     ${4999.99} | ${'0.01'}         | ${eur(0.01)}       | ${'approved'}       | ${0}
     ${4999.99} | ${'0.02'}         | ${eur(0.02)}       | ${'LIMIT_EXCEEDED'} | ${0.01}
     ${1000}    | ${'0'}            | ${0}               | ${'INVALID_AMOUNT'} | ${4000}
+    ${5000}    | ${'-1.00'}        | ${eur(-1)}         | ${'INVALID_AMOUNT'} | ${0}
     ${5000}    | ${'half a cent'}  | ${0.5}             | ${'INVALID_AMOUNT'} | ${0}
     ${0}       | ${'not a number'} | ${Number.NaN}      | ${'INVALID_AMOUNT'} | ${5000}
   `('sent €$sentToday today, sends €$amount → $result, €$leftToday left', ({ sentToday, amountCents, result, leftToday }) => {
@@ -63,8 +63,9 @@ describe('RISK-TL-INVALID · REQ-TL-3: only a positive whole number of cents is 
     expect(decision).toEqual({ status: 'rejected', reason: 'INVALID_AMOUNT', remainingTodayCents: eur(4000) });
   });
 
-  it('gives INVALID_AMOUNT for a negative amount when nothing is left today (the -1.00 row of the requirement)', () => {
-    const decision = decideTransfer({ sentTodayCents: eur(5000), amountCents: eur(-1) });
+  // Half a cent with nothing left: invalid and over the limit at once, so the order of checks decides (REQ-TL-3).
+  it('gives INVALID_AMOUNT, not LIMIT_EXCEEDED, for an invalid amount when nothing is left today', () => {
+    const decision = decideTransfer({ sentTodayCents: eur(5000), amountCents: 0.5 });
 
     expect(decision).toEqual({ status: 'rejected', reason: 'INVALID_AMOUNT', remainingTodayCents: 0 });
   });
