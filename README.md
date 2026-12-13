@@ -141,6 +141,8 @@ The property tests (fast-check) state a rule for any amounts and try random inpu
 | `.github/rulesets/main.json` | A reviewable copy of the team ruleset for `main`: one approval, `gate` required, and the PR up to date with `main` |
 | `.github/name-guard.sha256` | Hashes of words that must never appear in this repo |
 
+**One code owner.** Every path in `.github/CODEOWNERS` names the repo's owner and nobody else. This is a one-person demo: GitHub doesn't let an author approve their own pull request, so nobody else approves the owner's PRs, and the live ruleset asks for no approvals. A real team names a second approver, for example a QA Guild team, so the person who wrote or ran a change is never the one who approves it (separation of duties).
+
 ## Built here, and only described
 
 **Built and running:** the Guide, every gate above, branch protection on `main`, the agent command guard, the demo PR (closed, its branch kept), the transfer page and its API, the dashboard and Risk Coverage from a real mutation run.
