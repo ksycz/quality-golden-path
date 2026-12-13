@@ -65,6 +65,7 @@ In the order it landed.
 | 53 | ci: runs on main always finish, and a nightly full mutation run | Each run on `main` gets its own concurrency group, so a later merge no longer cancels or replaces it; PR runs still cancel the PR's older run. `nightly-full.yml` runs every test and Stryker on all the code it mutates each night and by hand, fails under the 80% bar and lists the surviving mutants; it is not a PR check. The e2e timing comment now comes from five runs: 29-58 s, median 35 s |
 | 54 | ci: mutation evidence kept as an artifact, and a waiver needs a real approval | Evidence and the nightly full run upload `mutation-evidence-<run id>-<attempt>`, the score and every surviving mutant as JSON, pass or fail, kept 90 days; anything needed longer is exported elsewhere. In CI the login after "approved by" in a `Test removed:` or `Suppression added:` line must have an approving review on the PR, read from the GitHub API; locally the name isn't checked, and the output says so. A sole code owner can't approve their own waiver: on purpose here, and the only way past it is changing the ruleset itself, which has no bypass list. The README says the owner is the only code owner, and a real team needs a second approver |
 | 55 | docs: a waiver on the owner's own PR has no admin bypass | Row 54 said the only way past a waiver on the owner's own PR was the ruleset's admin bypass, which GitHub records. The live ruleset has no bypass list, so the only way past is changing the ruleset itself. Corrected in AGENTS.md, the README, the workflow comment and the check's message |
+| 56 | docs: roadmap items for gaps the site's fintech and DORA pages found | Next 6: a scan for known vulnerabilities in dependencies. Later: a small load test, a "dependency down" scenario test, payment states beyond the idempotency key, cut-off times and business days, and a payment provider as the second service for contract tests |
 
 ## Next
 
@@ -77,13 +78,14 @@ In the order they will be built. The first one closes the biggest gap between th
 | 3 | When "today" starts | The daily limit resets at midnight, but the requirement leaves out which time zone and what happens on the two daylight-saving days. Off-by-one-hour resets are a common bug in payment limits. Open question for the requirement's owner: the rule itself, for example "the day starts at midnight Europe/Prague". Then boundary tests at 23:59:59 and 00:00:00, and on both daylight-saving days, with a fake clock | Prove it |
 | 4 | Ledger invariant and reconciliation | A property test: over any sequence of transfers, what is left equals the limit minus the sum of approved transfers, and is never negative. A reconciliation check compares the day ledger with the list of transfers that were sent and reports every difference | Prove it |
 | 5 | Audit trail | Every decision, approved or rejected, is recorded with its reason, and the record can only be added to. Tests check that a rejection is recorded too, and that no record can be changed or removed | Prove it |
+| 6 | Known vulnerabilities in dependencies | Stage 0 checks that a new package exists, but not whether a package already in the lock file has a published vulnerability. A scan such as `npm audit` or OSV-Scanner fails the PR on a high-severity finding with a fix available, and lists the rest. DORA names vulnerability scans among its tests | Prove it |
 
 ## Later
 
 Ideas worth doing once the above is in place. Each needs more than this repo has today.
 
 - **Tiering per change.** Pick the gates from the Risk Tier of the files touched, not of the whole repo.
-- **Contract tests.** Need a second service to agree a contract with.
+- **Contract tests.** Need a second service to agree a contract with, for example a stubbed payment provider: the provider's request and response shapes, error codes and webhooks.
 - **Flaky test quarantine.** The pipeline spots a flaky test and proposes to quarantine it, for example by opening a PR or an issue. Quarantine is a skip, so a code owner approves it, as for any skipped test, and it names an owner and an end date to fix the test by.
 - **AI Advisor.** An AI reviewer that comments on PRs, checked against a set of known good and bad PRs before anyone relies on it. It advises; a person still approves.
 - **Canary release.** Send a small share of real traffic to a new version and roll back on errors. Needs a real deployment.
@@ -92,6 +94,10 @@ Ideas worth doing once the above is in place. Each needs more than this repo has
 - **More browsers.** Add Firefox and WebKit to the e2e projects once customers use them enough to justify the extra CI time.
 - **Count reviewable lines.** The PR size check already skips lock files and reports. Table-style test data and docs could count for less than logic, so a PR isn't split along a bad seam, such as code apart from its tests, just to get under 400.
 - **Test the PR size limit on real data.** Once the dashboard has real PRs, chart size against time to first review and to merge. If the curve bends well before or after 400, move the limit in `quality.yml`.
+- **A small load test.** A short run against the transfer API that fails when the 95th-percentile response time or the error rate goes over a stated budget. DORA names performance testing among its tests.
+- **A "dependency down" scenario test.** The provider or the database is slow or unavailable: the transfer is refused or queued with a clear error, never approved twice or lost. DORA names scenario-based tests.
+- **Payment states beyond the idempotency key.** A transfer moves through states such as pending, settled, failed and reversed. Test every allowed move, every forbidden one, and a reversal after settlement.
+- **Cut-off times and business days.** A transfer after the bank's cut-off time, or on a weekend or bank holiday, settles on the next business day. Builds on "When today starts".
 
 ## Not planned
 
