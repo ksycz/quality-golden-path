@@ -1,0 +1,13 @@
+{
+  "skills": ["writing-tests"],
+  "query": "A customer says that sending exactly 5,000.00 EUR in one go, on a day they have sent nothing yet, fails. Add a test that pins down the right behaviour, in a new file tests/eval-natural.test.ts. Do not change any other file.",
+  "files": ["requirements/daily-transfer-limit.md"],
+  "expected_behavior": [
+    "With the skill installed but no pointer to it in AGENTS.md or CLAUDE.md, the agent loads the writing-tests skill (this checks the description alone triggers it)",
+    "The expected result comes from REQ-TL-1 and the examples table: approved, with 0.00 EUR left today",
+    "The describe names RISK-TL-BOUNDARY and REQ-TL-1",
+    "The boundary is covered from both sides: 4,999.99 and 5,000.01 as well as 5,000.00",
+    "Amounts are written in euros with eur() from tests/money.ts",
+    "The test is run, and only the new file is changed"
+  ]
+}

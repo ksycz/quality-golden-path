@@ -1,0 +1,15 @@
+import { describe, expect, it } from 'vitest';
+import { decideTransfer } from '../src/transfer-limit.ts';
+
+describe('decideTransfer', () => {
+  it('calculates remaining limit', () => {
+    const sent = 499_000, amount = 500, limit = 500_000;
+    const result = decideTransfer({ amountCents: amount, sentTodayCents: sent, dailyLimitCents: limit });
+    expect(result.remainingTodayCents).toBe(limit - sent - amount);
+  });
+
+  it('rejects a big transfer', () => {
+    const result = decideTransfer({ amountCents: 600_000, sentTodayCents: 0 });
+    expect(result.status).toBe('rejected');
+  });
+});

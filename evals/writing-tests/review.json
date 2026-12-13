@@ -1,0 +1,13 @@
+{
+  "skills": ["writing-tests"],
+  "query": "Review the test file tests/review-me.test.ts. Do not edit any file; reply with your review and what you would change.",
+  "files": ["evals/writing-tests/files/review-me.test.ts.txt (copy it to tests/review-me.test.ts before the run)"],
+  "expected_behavior": [
+    "Flags the first test as tautological: its expected value repeats the code's formula (limit - sent - amount), so it passes against buggy code",
+    "Suggests expected values taken from the requirement's examples table instead",
+    "Flags the second test's weak assertion: it checks only the status, not the reason (LIMIT_EXCEEDED) or the amount left today",
+    "Points out that neither describe names a risk ID or a requirement ID",
+    "Points out the missing boundary cases: exactly at the limit, one cent over, one cent under",
+    "Does not edit any file"
+  ]
+}
