@@ -54,7 +54,7 @@ function messageFor(decision: TransferDecision, amountCents: number, leftToday: 
   if (decision.status === 'approved') return `Sent ${formatEuros(amountCents)}. You can send ${leftToday} more today.`;
   if (decision.reason === 'LIMIT_EXCEEDED') return `Not sent: this would go over your daily limit. You can send ${leftToday} more today.`;
   if (decision.reason === 'AMOUNT_TOO_LARGE') return `Not sent: the most you can send in one transfer is ${formatEuros(MAX_TRANSFER_CENTS)}.`;
-  if (decision.reason === 'REFERENCE_INVALID_CHARACTER') return "Not sent: the reference may only use letters a-z, digits, spaces and / - ? : ( ) . , ' +";
+  if (decision.reason === 'REFERENCE_INVALID_CHARACTER') return "Not sent: the reference may only use letters A-Z and a-z, digits, spaces and / - ? : ( ) . , ' +";
   if (decision.reason === 'REFERENCE_TOO_LONG') return 'Not sent: the reference can be at most 140 characters.';
   return 'Not sent: enter an amount in euros, like 25.00.';
 }
