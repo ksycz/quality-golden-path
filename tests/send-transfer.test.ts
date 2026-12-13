@@ -272,3 +272,18 @@ describe("RISK-TL-DUPLICATE · REQ-TL-9: any sequence of requests follows the ke
     );
   });
 });
+
+// The wording isn't in requirements/payment-reference.md, so these only check the message is about the reference,
+// not the amount message a bad reference would otherwise fall through to.
+describe('RISK-TL-REFERENCE-CHARS, RISK-TL-REFERENCE-LENGTH · REQ-TL-12, REQ-TL-13: a reference rejection tells the customer it is the reference', () => {
+  it.each`
+    reason                           | reference
+    ${'REFERENCE_INVALID_CHARACTER'} | ${'INV_1'}
+    ${'REFERENCE_TOO_LONG'}          | ${'A'.repeat(141)}
+  `('$reason names the reference', ({ reason, reference }) => {
+    const answer = sendTransfer(createDayLedger(), 'ana', '100.00', reference);
+
+    expect(answer).toMatchObject({ status: 'rejected', reason });
+    expect(answer.message).toMatch(/^Not sent: the reference /);
+  });
+});
