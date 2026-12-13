@@ -36,6 +36,8 @@ The daily limit and the total sent today come from our own system, not from the 
 | 4,999.99 | 0.02 | 5,000.00 | rejected `LIMIT_EXCEEDED` | 0.01 |
 | 1,000.00 | 0.00 | 5,000.00 | rejected `INVALID_AMOUNT` | 4,000.00 |
 | 5,000.00 | -1.00 | 5,000.00 | rejected `INVALID_AMOUNT` | 0.00 |
+| 5,000.00 | 0.005 (half a cent) | 5,000.00 | rejected `INVALID_AMOUNT`, not `LIMIT_EXCEEDED`: the amount is checked first | 0.00 |
+| 0.00 | not a number | 5,000.00 | rejected `INVALID_AMOUNT` | 5,000.00 |
 
 ## Out of scope
 

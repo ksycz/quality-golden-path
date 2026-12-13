@@ -19,6 +19,7 @@ The transfer page API (`POST /transfers` and `GET /transfers/today`) takes the c
 | `` (empty) | 400 |
 | `a` (1 character) | accepted |
 | `ana` | accepted |
+| `ana-2` (a digit and a dash) | accepted |
 | 40 × `a` | accepted |
 | 41 × `a` | 400 |
 | `Ana` | 400 (capital letter) |
