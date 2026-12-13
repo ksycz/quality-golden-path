@@ -1,6 +1,6 @@
 ---
 name: writing-tests
-description: How to write tests that encode the requirement. Use when writing, changing or reviewing a test in this repo.
+description: Writes and reviews tests that encode the requirement, not what the code does. Use when writing, changing or reviewing a test in this repo.
 ---
 
 # Writing tests

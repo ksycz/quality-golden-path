@@ -54,6 +54,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 | `AGENTS.md` | **The Guide**: the rules every coding agent (and person) follows here |
 | `CLAUDE.md` | Imports `AGENTS.md`, plus Claude Code specifics. One Guide, many agents |
 | `.claude/skills/writing-tests/` | A skill: how to write a test from the requirement, with a bad and a good example |
+| `evals/writing-tests/` | Three evaluations for that skill, how to run them with and without it, and the latest results |
 | `.claude/hooks/command-guard.ts` | The agent command guard, switched on in `.claude/settings.json`: blocks destructive shell commands and shell writes to `requirements/` before a coding agent runs them. Tested in `tests/command-guard.test.ts` |
 | `docs/learning/` | Learning notes: Claude Code hooks, and mutation testing on the guard |
 | `.github/pull_request_template.md` | Requirement, risks touched and test intent on every code change; "How to test locally" and "Not tested, and why" on every PR |
