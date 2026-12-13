@@ -1,18 +1,20 @@
 // Turns a gate's saved output into a one-line result for the GitHub run page.
-// Run (CI only): node scripts/ci-summary.mjs <tests|risks|mutation|mutation-full|smoke|e2e> <log file>
+// Run (CI only): node scripts/ci-summary.mjs <tests|risks|mutation|mutation-full|smoke|e2e> <log file> [evidence file]
 // mutation-full is the nightly run on all code (nightly-full.yml): the same result, its own heading.
 //
 // It writes the result two ways:
 //   - as a job output, so the final "gate" job can put it in its table on the run's Summary page;
 //   - as a short section in this job's own summary, with the detail a reader needs when it fails
 //     (the surviving mutants, or each smoke test and whether it passed).
+//   - for mutation, and when an evidence file is named, as JSON with the score and every surviving mutant,
+//     which the workflow uploads as a run artifact so the evidence outlives the job's log.
 // It never fails the job: the gate step itself already passed or failed.
 
-import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { stripVTControlCharacters } from 'node:util'; // removes colour codes from the saved log
 import { RESULT } from './lib.mjs';
 
-const [kind, logFile] = process.argv.slice(2);
+const [kind, logFile, evidenceFile] = process.argv.slice(2);
 const log = existsSync(logFile) ? stripVTControlCharacters(readFileSync(logFile, 'utf8')) : '';
 const result = RESULT[kind === 'mutation-full' ? 'mutation' : kind]?.(log) ?? 'no result: see the job log';
 
@@ -20,20 +22,22 @@ const sections = { tests: 'Tests', risks: 'Risks have tests', mutation: 'Mutatio
 const lines = [`### ${sections[kind] ?? kind}`, '', `**${result}**`, ''];
 
 // Mutation: list every surviving mutant, i.e. a code change no test noticed.
-if (kind.startsWith('mutation') && existsSync('reports/mutation/mutation.json')) {
-  const report = JSON.parse(readFileSync('reports/mutation/mutation.json', 'utf8'));
+if (kind.startsWith('mutation')) {
+  const report = existsSync('reports/mutation/mutation.json') ? JSON.parse(readFileSync('reports/mutation/mutation.json', 'utf8')) : { files: {} };
   const survived = Object.entries(report.files).flatMap(([file, { source, mutants }]) =>
     mutants
       .filter((m) => m.status === 'Survived')
       .map((m) => {
         const line = m.location.start.line;
-        const code = source.split('\n')[line - 1].trim().replaceAll('|', '\\|');
-        return `| \`${file}:${line}\` | \`${code}\` | \`${(m.replacement ?? '').replaceAll('|', '\\|')}\` |`;
+        return { where: `${file}:${line}`, code: source.split('\n')[line - 1].trim(), changedTo: m.replacement ?? '' };
       }),
   );
+  const cell = (text) => text.replaceAll('|', '\\|');
   if (survived.length > 0) {
-    lines.push('Changes to the code that no test noticed:', '', '| Where | The code | Changed to, and every test still passed |', '|---|---|---|', ...survived, '');
+    lines.push('Changes to the code that no test noticed:', '', '| Where | The code | Changed to, and every test still passed |', '|---|---|---|');
+    lines.push(...survived.map((m) => `| \`${m.where}\` | \`${cell(m.code)}\` | \`${cell(m.changedTo)}\` |`), '');
   }
+  if (evidenceFile) writeFileSync(evidenceFile, `${JSON.stringify({ kind, score: result, survived }, null, 2)}\n`);
 }
 
 // Playwright tests: one line per test, as its list reporter printed it.

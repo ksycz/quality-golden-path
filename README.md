@@ -124,6 +124,8 @@ A new push to a PR cancels that PR's older run. Every run on `main` finishes: ea
 
 On a PR and on `main`, Evidence mutates only the changed files. `.github/workflows/nightly-full.yml` runs every night, and by hand, over everything: all the tests, then `npm run mutation` on all the code `stryker.config.mjs` mutates. It fails under the bar in `quality.yml`, and its Summary page has the score and every surviving mutant. It is not a PR check, and `gate` never waits for it. Rerun it locally with `npm test && npm run mutation`.
 
+Both Evidence and the nightly run also keep the score and the surviving mutants as a run artifact, `mutation-evidence-<run id>-<attempt>`, pass or fail. It is kept 90 days, GitHub's default and the most a public repo can set; a private repo can set up to 400 ([GitHub docs: retention period for artifacts and logs](https://docs.github.com/en/organizations/managing-organization-settings/configuring-the-retention-period-for-github-actions-artifacts-and-logs-in-your-organization)). Evidence needed for longer, such as for an audit, must be exported elsewhere before then.
+
 ### Property-based tests: fixed seed on PRs, random seed each night
 
 The property tests (fast-check) state a rule for any amounts and try random inputs. On a PR, and in `npm run gates` and mutation testing, they use a **fixed seed** and **100 runs** per property, set once in `tests/fast-check.setup.ts`: the same commit always tries the same inputs, so a PR goes red because of its change, never because of a lucky draw. 100 is fast-check's default; the properties build their boundaries on purpose, so 100 runs meet them, and mutation testing reruns them per mutant, so more would slow it for little gain.

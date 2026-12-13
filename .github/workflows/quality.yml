@@ -223,11 +223,22 @@ jobs:
         run: npm run mutation:changed 2>&1 | tee "$RUNNER_TEMP/mutation.log"
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
-      # The score, and every surviving mutant, on the run's Summary page.
+      # The score, and every surviving mutant, on the run's Summary page and in the evidence file.
       - id: summary
         name: Write results to the Summary page
         if: always()
-        run: node scripts/ci-summary.mjs mutation "$RUNNER_TEMP/mutation.log"
+        run: node scripts/ci-summary.mjs mutation "$RUNNER_TEMP/mutation.log" "$RUNNER_TEMP/mutation-evidence.json"
+      # Keep the score and the surviving mutants as a run artifact, pass or fail: a failing score is the evidence
+      # that matters most. 90 days is GitHub's default and the most a public repo allows (a private one, up to 400).
+      # Anything needed for longer, such as an audit, must be exported elsewhere before it expires.
+      - name: Keep the mutation evidence · score and surviving mutants
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mutation-evidence.json
+          if-no-files-found: warn
+          retention-days: 90
 
   # Stage 2: start the real service and call it. Runs beside Evidence, since neither needs the other.
   smoke:
