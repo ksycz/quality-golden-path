@@ -24,7 +24,7 @@ Default limit 5,000.00, nothing sent today, amount 100.00 unless the row says ot
 | none | approved, `reference: null` | REQ-TL-11 |
 | `""` (empty) | approved, `reference: null` | REQ-TL-11 |
 | `INV-2026-0042` | approved, `reference: "INV-2026-0042"` | REQ-TL-13, REQ-TL-15 |
-| `RF18 5390 0754 7034` | approved, `reference: "RF18 5390 0754 7034"` | spaces are in the set |
+| `RF18 INV 42 A7` | approved, `reference: "RF18 INV 42 A7"` | spaces are in the set |
 | `Invoice 12/2026, order (7) +fee: 'paid'?` | approved | every punctuation mark in the set |
 | `/INV/42//` | approved | slash rules don't apply to remittance information (REQ-TL-13) |
 | `   ` (three spaces only) | approved, `reference: "   "` | spaces are in the set, nothing is trimmed (REQ-TL-12) |

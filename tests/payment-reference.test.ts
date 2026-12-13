@@ -52,7 +52,7 @@ describe('RISK-TL-REFERENCE-CHARS · REQ-TL-13: every character is in the EPC La
   it.each`
     case                                | reference
     ${'an invoice number'}              | ${'INV-2026-0042'}
-    ${'a creditor reference, spaced'}   | ${'RF18 5390 0754 7034'}
+    ${'a creditor reference, spaced'}   | ${'RF18 INV 42 A7'}
     ${'every punctuation mark'}         | ${"Invoice 12/2026, order (7) +fee: 'paid'?"}
     ${'slashes at the ends and doubled'} | ${'/INV/42//'}
     ${'the whole set'}                  | ${"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-?:().,'+ "}
