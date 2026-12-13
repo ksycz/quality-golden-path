@@ -1,0 +1,71 @@
+# Nightly property search: the property-based tests with a random fast-check seed and many more runs
+# than the PR gate, to find inputs the PR gate's fixed seed never tries.
+# Runs on a schedule and by hand only: it is not a pull request check, and "gate" never waits for it.
+# When it fails, the seed and path that reproduce the failure are in the log and the job summary.
+# Rerun them locally with: FC_SEED=<seed> FC_NUM_RUNS=<runs> npx vitest run property
+# Then add the failing input as a permanent example in the test (README, "Property-based tests").
+name: Nightly property search
+
+on:
+  schedule:
+    - cron: '17 3 * * *' # 03:17 UTC every night, off the hour when GitHub's scheduler is busiest
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: 'fast-check seed (empty: a random one)'
+        required: false
+        default: ''
+      runs:
+        description: 'Runs per property'
+        required: false
+        default: '20000'
+
+# Read-only: the job only reads the code.
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  properties:
+    name: "Nightly · property tests · random seed"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version-file: .nvmrc, cache: npm }
+      - name: Install exact dependencies
+        run: npm ci --ignore-scripts
+      # Pick the seed here, not inside fast-check, so it is in the log and the summary even when nothing fails.
+      - name: Pick the seed
+        id: seed
+        env:
+          SEED_INPUT: ${{ inputs.seed }}
+          RUNS_INPUT: ${{ inputs.runs }}
+        run: |
+          seed="${SEED_INPUT:-$(( (RANDOM << 15) | RANDOM ))}"
+          runs="${RUNS_INPUT:-20000}"
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"
+          echo "runs=$runs" >> "$GITHUB_OUTPUT"
+          echo "fast-check seed $seed, $runs runs per property"
+          echo "Seed **$seed**, $runs runs per property. Rerun: \`FC_SEED=$seed FC_NUM_RUNS=$runs npx vitest run property\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Property tests · random seed, more runs
+        env:
+          FC_SEED: ${{ steps.seed.outputs.seed }}
+          FC_NUM_RUNS: ${{ steps.seed.outputs.runs }}
+        run: npx vitest run property 2>&1 | tee "$RUNNER_TEMP/properties.log"
+      # fast-check prints "{ seed: …, path: "…", endOnFailure: true }" and the counterexample for each failure.
+      - name: Failing seed and path in the summary
+        if: failure()
+        run: |
+          {
+            echo "### A property failed"
+            echo "Reproduce it with the seed and path below, then add the counterexample to the test as a permanent example."
+            echo '```'
+            grep -E 'seed: |Counterexample: |^\s*(FAIL|×) ' "$RUNNER_TEMP/properties.log" || echo "No seed line found: see the log."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

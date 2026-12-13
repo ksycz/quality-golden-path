@@ -117,6 +117,14 @@ open reports/mutation/index.html    # see which mutants the tests killed or miss
 
 Stage 2 (smoke) and Evidence (mutation testing) run in parallel after Stage 1; Stage 3 starts once smoke passes, so a service that doesn't start never reaches the slow browser stage. Evidence has no stage number because it runs at the same time as Stages 2 and 3 and neither waits for it. A full run takes about a minute.
 
+### Property-based tests: fixed seed on PRs, random seed each night
+
+The property tests (fast-check) state a rule for any amounts and try random inputs. On a PR, and in `npm run gates` and mutation testing, they use a **fixed seed** and **100 runs** per property, set once in `tests/fast-check.setup.ts`: the same commit always tries the same inputs, so a PR goes red because of its change, never because of a lucky draw. 100 is fast-check's default; the properties build their boundaries on purpose, so 100 runs meet them, and mutation testing reruns them per mutant, so more would slow it for little gain.
+
+`.github/workflows/nightly-properties.yml` runs them every night, and by hand, with a **random seed** and 20,000 runs per property, to find inputs the fixed seed never tries. It is not a PR check. The seed is in the log and the job summary; on a failure the summary also has fast-check's `seed`, `path` and counterexample. Rerun it locally with `FC_SEED=<seed> FC_NUM_RUNS=<runs> npx vitest run property`.
+
+**A failing input found this way becomes a permanent example in the test**, so the PR gate tries it on every run from then on: add it to the property's `fc.assert` options as `examples: [[...counterexample]]`, or write it as an example test next to the others. Fix the code, or ask the owner of the requirement if the requirement is silent on it; never drop the example.
+
 | Path | What it is |
 |---|---|
 | `quality.yml` | The mutation bar and PR size limits the gates read, plus the Risk Tier, risk check switch and waivers, which no gate reads yet; owned by the QA Guild |
