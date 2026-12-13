@@ -1,7 +1,7 @@
 // A throwaway git repo for testing the gate scripts the way CI runs them: a main branch with
 // some files, then uncommitted changes on top, which the scripts compare with main.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,9 +21,28 @@ export interface ScratchRepo {
   cleanUp(): void;
 }
 
+export interface ScratchOptions {
+  /**
+   * Runs a copy of scripts/ from a separate folder, as CI runs the base branch's copy from
+   * $RUNNER_TEMP/trusted, with this text as that copy's .github/CODEOWNERS; null leaves the file out.
+   * Left out, the scripts run where they are and read this repo's own .github/CODEOWNERS.
+   */
+  codeowners?: string | null;
+}
+
 /** A repo whose main branch holds `files`. */
-export function scratchRepo(files: Record<string, string>): ScratchRepo {
+export function scratchRepo(files: Record<string, string>, options: ScratchOptions = {}): ScratchRepo {
   const dir = mkdtempSync(join(tmpdir(), 'qgp-scratch-'));
+  const { codeowners } = options;
+  const trusted = codeowners === undefined ? undefined : mkdtempSync(join(tmpdir(), 'qgp-trusted-'));
+  if (trusted) {
+    cpSync(SCRIPTS, join(trusted, 'scripts'), { recursive: true });
+    if (typeof codeowners === 'string') {
+      mkdirSync(join(trusted, '.github'));
+      writeFileSync(join(trusted, '.github', 'CODEOWNERS'), codeowners);
+    }
+  }
+  const scripts = trusted ? join(trusted, 'scripts') : SCRIPTS;
   const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, stdio: 'pipe' });
   const write = (entries: Record<string, string>) => {
     for (const [path, text] of Object.entries(entries)) {
@@ -44,7 +63,7 @@ export function scratchRepo(files: Record<string, string>): ScratchRepo {
       // Only what the scripts need from this machine, so CI's own variables can't leak in.
       const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, BASE_REF: 'main', NO_COLOR: '1', ...extraEnv };
       if (prBody !== undefined) env.PR_BODY = prBody;
-      const result = spawnSync('node', [join(SCRIPTS, script)], { cwd: dir, env, encoding: 'utf8' });
+      const result = spawnSync('node', [join(scripts, script)], { cwd: dir, env, encoding: 'utf8' });
       return { code: result.status, output: result.stdout + result.stderr };
     },
     runFile: (file, input) => {
@@ -52,6 +71,9 @@ export function scratchRepo(files: Record<string, string>): ScratchRepo {
       const result = spawnSync('node', [file], { cwd: dir, env, input, encoding: 'utf8' });
       return { code: result.status, stdout: result.stdout, stderr: result.stderr };
     },
-    cleanUp: () => rmSync(dir, { recursive: true, force: true }),
+    cleanUp: () => {
+      rmSync(dir, { recursive: true, force: true });
+      if (trusted) rmSync(trusted, { recursive: true, force: true });
+    },
   };
 }

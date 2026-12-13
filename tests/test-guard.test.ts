@@ -160,17 +160,19 @@ describe('test guard: weakened with a named approval', () => {
   });
 });
 
-// In CI the named approver must have an APPROVED review on the PR (unit tests: review-approval.test.ts).
-// GitHub's answer is stood in for by a data: URL; the "#" drops the path the guard appends.
+// In CI the named approver must be a code owner with an APPROVED review on the PR (unit tests:
+// review-approval.test.ts). The guard runs from a copy of scripts/ beside its own .github/CODEOWNERS, as CI
+// runs the base branch's copy. GitHub's answer is stood in for by a data: URL; the "#" drops the path the guard appends.
 describe('test guard: in CI, the approver named in the line has approved on GitHub', () => {
   const answering = (reviews: unknown[]) => `data:application/json,${encodeURIComponent(JSON.stringify(reviews))}#`;
   const ci = (reviews: unknown[]) => ({
     GITHUB_ACTIONS: 'true', GITHUB_TOKEN: 'synthetic-token', GITHUB_REPOSITORY: 'owner/repo', PR_NUMBER: '7', GITHUB_API_URL: answering(reviews),
   });
   const LINE = 'Test removed: merged two duplicate checks into one, approved by qa-lead';
+  const OWNERS = '/tests/ @qa-lead\n/e2e/ @qa-lead\n';
 
   it('passes with a warning when the named login approved', () => {
-    repo = scratchRepo(MAIN);
+    repo = scratchRepo(MAIN, { codeowners: OWNERS });
     repo.remove('e2e/day.e2e.ts');
     const result = repo.run('test-guard.mjs', LINE, ci([{ user: { login: 'qa-lead' }, state: 'APPROVED' }]));
     expect(result.code).toBe(79);
@@ -178,11 +180,27 @@ describe('test guard: in CI, the approver named in the line has approved on GitH
   });
 
   it('fails when only someone else approved', () => {
-    repo = scratchRepo(MAIN);
+    repo = scratchRepo(MAIN, { codeowners: OWNERS });
     repo.remove('e2e/day.e2e.ts');
     const result = repo.run('test-guard.mjs', LINE, ci([{ user: { login: 'someone-else' }, state: 'APPROVED' }]));
     expect(result.code).toBe(1);
     expect(result.output).toContain('qa-lead has no approving review on this PR');
+  });
+
+  it('fails when the login that approved is not a code owner', () => {
+    repo = scratchRepo(MAIN, { codeowners: '/tests/ @someone-else\n' });
+    repo.remove('e2e/day.e2e.ts');
+    const result = repo.run('test-guard.mjs', LINE, ci([{ user: { login: 'qa-lead' }, state: 'APPROVED' }]));
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('qa-lead is not a code owner');
+  });
+
+  it('fails when the base branch has no CODEOWNERS to check against', () => {
+    repo = scratchRepo(MAIN, { codeowners: null });
+    repo.remove('e2e/day.e2e.ts');
+    const result = repo.run('test-guard.mjs', LINE, ci([{ user: { login: 'qa-lead' }, state: 'APPROVED' }]));
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("CI can't read the code owners");
   });
 
   it('fails when CI has no token or PR number to read the reviews', () => {
