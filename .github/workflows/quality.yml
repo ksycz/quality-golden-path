@@ -30,9 +30,14 @@ defaults:
   run:
     shell: bash
 
-# Agents push often: a new push cancels the old run.
+# Agents push often: on a PR, a new push cancels the PR's older run.
+# Every run on main finishes: each gets its own group (its run id), so no later merge cancels it.
+# cancel-in-progress: false alone is not enough: a group holds one running and at most one pending
+# run, and a newer run cancels the pending one, so with three quick merges the middle run never ran.
+# "queue: max" keeps up to 100 pending runs, but GitHub rejects it next to cancel-in-progress: true,
+# which PRs need. (GitHub docs, "Control the concurrency of workflows and jobs".)
 concurrency:
-  group: quality-${{ github.ref }}
+  group: quality-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -261,8 +266,8 @@ jobs:
     needs: [changes, packages, fast, smoke]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
-    # The whole job takes 42-59 s in CI: about 25-32 s installing Chromium and its system libraries,
-    # 4-6 s for the tests. 10 minutes leaves room for a cold npm cache and a slow Chromium or apt
+    # The whole job takes 29-58 s in CI, median 35 s (five PR runs on 2026-12-13): 18-29 s installing
+    # Chromium and its system libraries, 3-6 s for the tests. 10 minutes leaves room for a cold npm cache and a slow Chromium or apt
     # download, and stops a hung browser or server long before GitHub's 6-hour default. The tests
     # themselves are capped at 2 minutes by --global-timeout in scripts/e2e.mjs.
     timeout-minutes: 10
