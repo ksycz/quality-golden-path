@@ -20,3 +20,5 @@
 /.claude/             @ksycz
 # Requirements belong to the product owner; a change needs their review.
 /requirements/       @ksycz
+# Renovate decides which dependency and action updates open as PRs, and when.
+/renovate.json        @ksycz
