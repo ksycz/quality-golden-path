@@ -72,6 +72,7 @@ In the order it landed.
 | 60 | fix: patched cross-spawn and minimatch, and time limits on the Pages jobs (#67) | The lock file moves to cross-spawn 7.1.2 and minimatch 11.0.10, which closes four Dependabot alerts; both `pages.yml` jobs get a time limit |
 | 61 | chore: add a Renovate configuration that fits the gate (#68) | `renovate.json`: npm updates wait 3 days, actions stay pinned to SHAs, non-major dev updates come grouped on Mondays, no automerge, and PR bodies have the sections `scripts/pr-description.mjs` requires. Closes Next item 2 |
 | 62 | chore: Renovate follow-ups | Renovate's PR checklists use the template's code-owner wording, and `renovate.json` gets a CODEOWNERS entry |
+| 63 | chore: Renovate holds TypeScript below 6.1 | Renovate's first major-update PR (#71, TypeScript 7) could not install: typescript-eslint supports only TypeScript `>=4.8.4 <6.1.0`, so Stage 1 failed. `renovate.json` now allows only versions below 6.1 until typescript-eslint supports newer ones, as the inspector lab does |
 
 ## Next
 

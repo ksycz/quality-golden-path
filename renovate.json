@@ -15,6 +15,16 @@
       "minimumReleaseAge": "3 days"
     },
     {
+      "description": "TypeScript stays below 6.1: typescript-eslint (8.72.2, and 8.75.0, the latest today) supports only \">=4.8.4 <6.1.0\", so a newer TypeScript can't be installed and Stage 1 fails. Raise this when typescript-eslint supports a newer version.",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "allowedVersions": "<6.1"
+    },
+    {
       "description": "Bundle non-major devDependency updates into one Monday pull request, so a person reviews one PR a week instead of one per package.",
       "matchManagers": [
         "npm"
