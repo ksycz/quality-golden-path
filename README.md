@@ -91,7 +91,7 @@ npm ci      # install exactly the versions in package-lock.json
 | `npm run check:description -- body.md` | Checks a PR description against the PR template: every section filled in, "How to test locally" with this change's own steps, and on a code change the Tier 1 requirement, risks touched and test intent; on every PR what was not tested, and why | <1 s |
 | `npm run mutation` | Mutation testing on all code; report in `reports/mutation/index.html`. CI runs it each night (`nightly-full.yml`) | ~1 min here |
 | `npm run mutation:changed` | Mutation testing only on the files `stryker.config.mjs` mutates (`src/`, `.claude/hooks/`, `scripts/payment-data.mjs`) that changed vs `origin/main`, including uncommitted and new files. This is what `gates` and CI run | varies |
-| `npm run risk-coverage` | Tier 1 Risk Coverage from a full mutation run: per risk in `risks.yml`, the mutants in the code its tests run and how many the suite catches. A risk counts at 80% or more. Not a gate; the dashboard's numbers stay synthetic | ~25 s |
+| `npm run risk-coverage` | Tier 1 Risk Coverage from a full mutation run: per risk in `risks.yml`, the mutants in the code its tests run and how many the suite catches. A risk counts at 80% or more. Not a gate; the dashboard's numbers stay synthetic | ~1 min |
 | `npm run gates` | Everything above, in CI's stages: Stage 0 PR checks (names, payment data, secrets, size, tests kept, no checks switched off) and the new-packages check, then Stage 1 and the rest; a failed new-packages check skips them, as in CI. One PASS/FAIL/SKIP report; on failure it shows only what broke | ~10 s here |
 
 ```bash
