@@ -75,6 +75,7 @@ npm ci      # install exactly the versions in package-lock.json
 |---|---|---|
 | `npm test` | Runs the example and property-based tests once | ~1 s |
 | `npm run test:watch` | Re-runs the tests every time you save a file | |
+| `npm run coverage` | Runs the Vitest tests once and reports which lines and branches of the code Stryker mutates no test ran: a table in the terminal and `coverage/index.html`. A report for reviewers, not a gate: coverage shows what ran, not what was checked, so mutation score stays the gate | ~20 s |
 | `npm start` | Starts the transfer page on http://127.0.0.1:4310/ (add `?customer=ana` to be another customer) and its API: `GET /health`, `POST /transfers/decision`, `POST /transfers` (an optional `Idempotency-Key` header sends a repeat once, REQ-TL-9), `GET /transfers/today` | |
 | `npm run smoke` | Smoke tests: Playwright starts the real server and calls it. No browser needed | ~1 s |
 | `npm run e2e` | End-to-end tests: Playwright drives the transfer page in Chromium through a customer's day. Shows SKIP if Chromium isn't installed (`npx playwright install chromium`); CI always runs them | ~5 s |
