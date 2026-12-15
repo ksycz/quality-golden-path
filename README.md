@@ -14,7 +14,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 
 1. **The checks:** every test passes and every new line runs, yet `gate · can this PR merge?` is required and red.
 2. **The run's Summary page:** mutation testing on the changed code scores 75% against a bar of 80%, and lists the surviving mutants. The one on line 13 (`<` changed to `<=`) is the real bug: a transfer of exactly €2,000.00 is rejected.
-3. **Try the fix yourself.** You work in a separate folder, so the demo branch stays as it is for the next reader. You need Git, Node 22 (see `.nvmrc`) and a coding agent, such as Claude Code.
+3. **Try the fix yourself.** You work in a separate folder, so the demo branch stays as it is for the next reader. You need Git, Node 26 (see `.nvmrc`; `engines` in `package.json` lists the older versions that also work) and a coding agent, such as Claude Code.
 
    Put the PR's code in its own folder and see the gate fail:
 
@@ -67,7 +67,7 @@ The domain is synthetic: a payment service's **daily transfer limit**. Nothing h
 Run once after cloning:
 
 ```bash
-nvm use     # switch to Node 22 (version in .nvmrc)
+nvm use     # switch to Node 26 (version in .nvmrc)
 npm ci      # install exactly the versions in package-lock.json
 ```
 
