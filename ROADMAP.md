@@ -74,6 +74,7 @@ In the order it landed.
 | 62 | chore: Renovate follow-ups | Renovate's PR checklists use the template's code-owner wording, and `renovate.json` gets a CODEOWNERS entry |
 | 63 | chore: Renovate holds TypeScript below 6.1 | Renovate's first major-update PR (#71, TypeScript 7) could not install: typescript-eslint supports only TypeScript `>=4.8.4 <6.1.0`, so Stage 1 failed. `renovate.json` now allows only versions below 6.1 until typescript-eslint supports newer ones, as the inspector lab does |
 | 64 | feat: coverage report for reviewers | `npm run coverage` reports the statements and branches no Vitest test ran, in the same files Stryker mutates, with `@vitest/coverage-v8`. No thresholds and not part of `npm run gates`: mutation score stays the gate. The options live in the npm script, not in `vitest.config.ts`, because the removed-tests check reads that file's `include` and `exclude` as the list of test files |
+| 65 | feat: the agent guard asks first | The command guard's third answer: Claude Code stops and asks a person before the agent changes a QA Guild file (the guard included), publishes to GitHub or npm, or installs a package the project doesn't have. It now covers the file-editing tools as well as the shell |
 
 ## Next
 

@@ -1,11 +1,15 @@
 // Agent command guard: a Claude Code PreToolUse hook that blocks destructive shell commands,
-// and shell commands that change `requirements/`, before a coding agent runs them. Wired in .claude/settings.json; tested in tests/command-guard.test.ts.
+// and shell commands that change `requirements/`, before a coding agent runs them. It also stops and
+// asks the human before the agent changes a QA Guild file, publishes something or installs a new package.
+// Wired in .claude/settings.json; tested in tests/command-guard.test.ts and tests/guard-ask-rules.test.ts.
 //
 // Why it lives in the repo: it is a team rule, so it is reviewed in pull requests, tested,
 // and the same for everyone who clones the repo. Personal settings are none of those.
 //
 // How it answers Claude Code: exit code 0 lets the command run; exit code 2 blocks it, and
 // what we write to stderr is shown to the agent, so it learns why and what to do instead.
+// The third answer, ask, is exit code 0 with a JSON decision on stdout: Claude Code then asks the human.
+// A block in any part of a command wins over an ask in another.
 //
 // Every part of a compound command is checked (`cd src && git reset --hard`), because the
 // dangerous part can be anywhere. The guard reads text, so it can block a little too much:
@@ -23,11 +27,17 @@
 // `env`, `command`); and writers it doesn't know (`find … -delete`, `dd of=…`, `install`, `rsync`).
 // CODEOWNERS on `/requirements/` is the backstop: the owner reviews every change there.
 //
+// The ask rules read text too, with the same gaps. Also not seen: a tag whose name doesn't look like a
+// version (`git push origin nightly`), and a Guild file in a checkout outside the project folder, when
+// it is named by its full path. CODEOWNERS and `npm run check:deps` are the backstops.
+//
 // To add a rule: write its blocked command and its safe look-alike as test rows first,
 // watch them fail, then add a function to RULES below.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export type Verdict =
@@ -41,13 +51,28 @@ interface Part {
   text: string;
 }
 
-type Rule = (part: Part, currentBranch: string) => Verdict | undefined;
+/** What the project has installed: package names from package.json, and the commands they bring. */
+export interface Project {
+  dependencies: string[];
+  commands: string[];
+}
 
+interface Context {
+  currentBranch: string;
+  project: Project;
+  /** The project's folder; paths are judged relative to it. */
+  root: string;
+}
+
+type Rule = (part: Part, context: Context) => Verdict | undefined;
+
+const NOTHING_INSTALLED: Project = { dependencies: [], commands: [] };
 const ALLOW: Verdict = { decision: 'allow' };
 const PR_9_BRANCH = 'feat/single-transfer-max';
 const PR_9 = '9';
 
 const block = (rule: string, reason: string, instead: string): Verdict => ({ decision: 'block', rule, reason, instead });
+const ask = (rule: string, reason: string, instead: string): Verdict => ({ decision: 'ask', rule, reason, instead });
 
 /** Short flags may be grouped (`-fd`); long ones are matched whole. */
 const hasFlag = (args: string[], short: string, long?: string) =>
@@ -64,29 +89,105 @@ function gitArgs(words: string[]): string[] | undefined {
 }
 
 /** A path inside the `requirements/` folder, or the folder itself: `requirements/a.md`, `./requirements`, `/x/requirements/`. */
-const isRequirement = (path: string) => /(^|\/)requirements(\/|$)/.test(path.replace(/^['"]/, '')); // a redirect target keeps its quotes
+const isRequirement = (path: string) => /(^|\/)requirements(\/|$)/.test(path);
 
-/** Commands whose every path argument they change or remove. */
-const CHANGES_EVERY_PATH = ['rm', 'unlink', 'truncate', 'tee', 'mv'];
+/** The QA Guild's files (AGENTS.md lists them), relative to the project's folder and in lower case. */
+const GUILD_FILES = /^(quality\.yml|risks\.yml|agents\.md|claude\.md|codeowners|\.github(\/.*)?|\.claude(\/.*)?)$/;
 
-/** Whether one command writes to, moves, copies onto, deletes or restores a requirement. */
-function changesRequirement({ words, text }: Part): boolean {
-  // A redirect target, attached or not: `> requirements/a.md`, `>>requirements/a.md`, `2>requirements/x`.
-  if ([...text.matchAll(/>>?\s*(\S+)/g)].some(([, target]) => isRequirement(target ?? ''))) return true;
+/** Whether `path` is a QA Guild file of the project in `root`, or of one of its worktrees under `.claude/worktrees/`. */
+function isGuildFile(path: string, root: string): boolean {
+  const inProject = relative(root, resolve(root, path.replace(/^~(?=\/)/, homedir()))).toLowerCase(); // a Mac ignores case
+  return GUILD_FILES.test(inProject.replace(/^\.claude\/worktrees\/[^/]+\//, ''));
+}
+
+/** Commands whose every path argument they change or remove (`mv` too; it also writes onto its target). */
+const CHANGES_EVERY_PATH = ['rm', 'unlink', 'truncate', 'tee'];
+
+/** The paths one command writes to, moves, copies onto, deletes or restores. */
+function changedPaths({ words, text }: Part): string[] {
+  // A redirect target, attached or not: `> a.md`, `>>a.md`, `2>a.md`, `> "a.md"`.
+  const redirected = [...text.matchAll(/>>?\s*(\S+)/g)].map(([, target = '']) => unquoted(target));
   const [command = '', ...args] = words;
   const paths = positional(args);
-  if (CHANGES_EVERY_PATH.includes(command)) return paths.some(isRequirement);
-  if (command === 'cp') return isRequirement(paths.at(-1) ?? '');
+  const target = paths.at(-1) ?? '';
+  const ontoTarget = paths.slice(0, -1).map((source) => join(target, basename(source))); // `cp /tmp/a.md .` writes ./a.md
+  if (command === 'mv') return [...redirected, ...paths, ...ontoTarget];
+  if (CHANGES_EVERY_PATH.includes(command)) return [...redirected, ...paths];
+  if (command === 'cp') return [...redirected, target, ...ontoTarget];
   const inPlace = hasFlag(args, 'i') || args.some((a) => /^(-i|--in-place)/.test(a)); // -i, -Ei, -pi, -i.bak, --in-place=.bak
-  if ((command === 'sed' || command === 'perl') && inPlace) return paths.some(isRequirement);
+  if ((command === 'sed' || command === 'perl') && inPlace) return [...redirected, ...paths];
   const [sub = '', ...gitRest] = gitArgs(words) ?? [];
-  return ['checkout', 'restore', 'rm', 'mv'].includes(sub) && gitRest.some(isRequirement);
+  return ['checkout', 'restore', 'rm', 'mv'].includes(sub) ? [...redirected, ...gitRest] : redirected;
+}
+
+const askGuildFile = () =>
+  ask(
+    'guild-file',
+    'this changes a QA Guild file: the quality configuration, the Guide or the agent\'s own guardrails (AGENTS.md).',
+    'change it only when the task is about it, and say so in the pull request.',
+  );
+
+/** What each `gh` command does without changing anything on GitHub; any other action publishes. */
+const GH_READS: Record<string, string[]> = {
+  release: ['view', 'list', 'download', 'verify'],
+  repo: ['view', 'list', 'clone', 'set-default'],
+  issue: ['view', 'list', 'status'],
+};
+
+/** Whether `gh api` sends a change: a method other than GET, or fields without a method, which make it a POST. */
+function ghApiWrites(args: string[]): boolean {
+  const flag = args.findIndex((a) => /^(-X|--method)/.test(a));
+  if (flag === -1) return args.some((a) => /^(-f|-F|--field|--raw-field|--input)/.test(a));
+  const attached = args[flag]!.replace(/^(-X|--method)=?/, '');
+  return (attached || args[flag + 1] || '').toUpperCase() !== 'GET';
+}
+
+/** A tag named in `git push`: `refs/tags/…`, or a name that looks like a version (`v1.0`, `1.0.0`). */
+const isTag = (target: string) => /^(refs\/tags\/|v\d|\d+\.\d)/.test(target.split(':').pop() ?? '');
+
+function publishes(words: string[]): boolean {
+  const [command = '', group = '', action = ''] = words;
+  if (command === 'gh') {
+    if (group === 'api') return ghApiWrites(words.slice(2));
+    return GH_READS[group] !== undefined && /^\w/.test(action) && !GH_READS[group].includes(action);
+  }
+  if (['npm', 'pnpm', 'yarn'].includes(command)) return ['publish', 'unpublish'].includes(group);
+  const [sub, ...args] = gitArgs(words) ?? [];
+  if (sub !== 'push') return false;
+  const targets = positional(args).slice(1); // the first one is the remote
+  return ['--tags', '--follow-tags', '--mirror'].some((flag) => args.includes(flag)) || targets[0] === 'tag' || targets.some(isTag);
+}
+
+/** `vitest@5.1.2` → `vitest`. A version that points elsewhere (`vitest@npm:other`) keeps its text, so it matches no known name. */
+const packageName = (spec: string) => spec.replace(/(?<=.)@[^:/]*$/, '');
+
+/** The packages `npx` would download: those named with -p, otherwise the command itself. Flags after the command belong to it. */
+function npxPackages(args: string[]): string[] {
+  const named: string[] = [];
+  let i = 0;
+  for (; args[i]?.startsWith('-'); i += 1) {
+    if (args[i] === '-p' || args[i] === '--package') named.push(args[(i += 1)] ?? '');
+    else if (args[i]!.startsWith('--package=')) named.push(args[i]!.slice('--package='.length));
+  }
+  return named.length > 0 ? named : args.slice(i, i + 1);
+}
+
+/** The packages one command would install or download, as written. */
+function requestedPackages({ text }: Part): string[] {
+  const [command = '', ...args] = wordsOf(text.replace(/\d?>>?\s*\S+/g, ' ')); // a redirect's target is not a package
+  if (command === 'npx') return npxPackages(args);
+  if (!['npm', 'pnpm', 'yarn'].includes(command)) return [];
+  const [sub = '', ...packages] = positional(args);
+  if (['install', 'i', 'add'].includes(sub)) return packages;
+  if (['create', 'init'].includes(sub)) return packages.slice(0, 1).map((name) => `create-${name}`);
+  const runsPackage = sub === 'dlx' || (command === 'npm' && (sub === 'exec' || sub === 'x'));
+  return runsPackage ? npxPackages(args.slice(args.indexOf(sub) + 1)) : [];
 }
 
 const RULES: Rule[] = [
   // First, so a requirement gets its own message even when another rule would block the command too.
   (part) => {
-    if (changesRequirement(part)) {
+    if (changedPaths(part).some(isRequirement)) {
       return block(
         'requirements-protected',
         'requirements are the oracle the tests encode; a requirement changes only in a pull request about that change, reviewed by its owner (AGENTS.md).',
@@ -100,7 +201,7 @@ const RULES: Rule[] = [
       return block('git-reset-hard', 'this throws away every uncommitted change.', 'commit or stash the work first, or ask the human to run it.');
     }
   },
-  ({ words }, currentBranch) => {
+  ({ words }, { currentBranch }) => {
     const [sub, ...args] = gitArgs(words) ?? [];
     if (sub !== 'push') return undefined;
     const targets = positional(args).slice(1); // the first one is the remote
@@ -178,6 +279,20 @@ const RULES: Rule[] = [
       return block('pr-9-frozen', 'PR 9 is the case-study demo and stays exactly as presented; editing it re-runs its checks.', 'only read it: `gh pr view 9`.');
     }
   },
+  (part, { root }) => {
+    if (changedPaths(part).some((path) => isGuildFile(path, root))) return askGuildFile();
+  },
+  ({ words }) => {
+    if (publishes(words)) {
+      return ask('publish', 'this makes something public or changes the repository on GitHub.', 'show the human exactly what will be published, and let them decide.');
+    }
+  },
+  (part, { project }) => {
+    const known = [...project.dependencies, ...project.commands];
+    if (requestedPackages(part).some((spec) => !known.includes(packageName(spec)))) {
+      return ask('npm-new-package', 'this downloads a package the project doesn\'t have, and can run its code on this laptop before any check has seen it.', 'use a dependency already in package.json, or check the package on npm and say why it is needed.');
+    }
+  },
 ];
 
 /** Temporary and generated folders: deleting them loses nothing that can't be rebuilt. */
@@ -187,54 +302,77 @@ function isThrowaway(path: string): boolean {
   return GENERATED.includes(path.replace(/^\.\//, '').replace(/\/$/, ''));
 }
 
+const unquoted = (word: string) => word.replace(/^['"(]+|['")]+$/g, '');
+
+/** One command's words, quotes removed, with leading `NAME=value` settings and `sudo` dropped. */
+function wordsOf(text: string): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean).map(unquoted);
+  while (words[0] !== undefined && (/^[A-Za-z_]\w*=/.test(words[0]) || words[0] === 'sudo')) words.shift();
+  return words;
+}
+
 /** Splits a command line into its separate commands, so each one is judged. */
 function parts(command: string): Part[] {
   return command
     .split(/&&|\|\||[;|\n]/)
-    .map((text) => {
-      const words = text
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean)
-        .map((w) => w.replace(/^['"(]+|['")]+$/g, ''));
-      while (words[0] !== undefined && (/^[A-Za-z_]\w*=/.test(words[0]) || words[0] === 'sudo')) words.shift();
-      return { words, text };
-    })
+    .map((text) => ({ words: wordsOf(text), text }))
     .filter((part) => part.words.length > 0);
 }
 
-/** Decides whether the agent may run `command`. `currentBranch` is the branch checked out where it runs. */
-export function checkCommand(command: string, currentBranch: string): Verdict {
+/**
+ * Decides whether the agent may run `command`. `currentBranch` is the branch checked out where it runs.
+ * Without a `project`, every package counts as new, so the guard asks.
+ */
+export function checkCommand(command: string, currentBranch: string, project = NOTHING_INSTALLED, root = ''): Verdict {
   // Piping a download into a shell runs code nobody read; it spans two parts, so it is checked on the whole line.
   if (/\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z)?sh\b/.test(command)) {
     return block('pipe-to-shell', 'this runs code from the internet that nobody has read.', 'download the file, read it, then ask the human to run it.');
   }
-  for (const part of parts(command)) {
-    for (const rule of RULES) {
-      const verdict = rule(part, currentBranch);
-      if (verdict !== undefined) return verdict;
-    }
+  const context = { currentBranch, project, root };
+  const verdicts = parts(command).flatMap((part) => RULES.map((rule) => rule(part, context)).filter((v) => v !== undefined));
+  return verdicts.find((v) => v.decision === 'block') ?? verdicts[0] ?? ALLOW; // a block wins over an ask
+}
+
+/** Claude Code's own tools that change a file, without passing through the shell. */
+const EDIT_TOOLS = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
+
+/** Decides whether the agent may use a file `tool` on `path`. `root` is the project's folder. */
+export function checkFileAccess(tool: string, path: string, root: string): Verdict {
+  return EDIT_TOOLS.includes(tool) && isGuildFile(path, root) ? askGuildFile() : ALLOW;
+}
+
+interface HookAnswer {
+  exitCode: 0 | 2;
+  stderr: string;
+  stdout?: string;
+}
+
+/** The verdict on one tool call; a call that names neither a command nor a file is let through. */
+function judge(input: string, currentBranch: string, project: Project | undefined, root: string | undefined): Verdict {
+  let call;
+  try {
+    call = JSON.parse(input);
+  } catch {
+    return ALLOW;
   }
-  return ALLOW;
+  const command: unknown = call?.tool_input?.command;
+  if (typeof command === 'string') return checkCommand(command, currentBranch, project, root);
+  const path: unknown = call?.tool_input?.file_path ?? call?.tool_input?.notebook_path;
+  return typeof path === 'string' ? checkFileAccess(call.tool_name, path, root ?? '') : ALLOW;
 }
 
 /**
  * The hook's answer to Claude Code for one tool call (the JSON it sends on stdin):
- * exit code 2 with a message blocks the command; exit code 0 and silence let it run.
- * Unreadable input is let through, so a broken call never breaks the session.
+ * exit code 2 with a message blocks it; exit code 0 with a JSON decision on stdout asks the human;
+ * exit code 0 and silence let it run. Unreadable input is let through, so a broken call never breaks the session.
  */
-export function hookAnswer(input: string, currentBranch: string): { exitCode: 0 | 2; stderr: string } {
-  let command: unknown;
-  try {
-    command = JSON.parse(input)?.tool_input?.command;
-  } catch {
-    command = undefined;
-  }
-  if (typeof command !== 'string') return { exitCode: 0, stderr: '' };
-
-  const verdict = checkCommand(command, currentBranch);
-  if (verdict.decision !== 'block') return { exitCode: 0, stderr: '' };
-  return { exitCode: 2, stderr: `BLOCKED (${verdict.rule}): ${verdict.reason} Instead: ${verdict.instead}\n` };
+export function hookAnswer(input: string, currentBranch: string, { project, root }: { project?: Project; root?: string } = {}): HookAnswer {
+  const verdict = judge(input, currentBranch, project, root);
+  if (verdict.decision === 'allow') return { exitCode: 0, stderr: '' };
+  const why = `${verdict.reason} Instead: ${verdict.instead}`;
+  if (verdict.decision === 'block') return { exitCode: 2, stderr: `BLOCKED (${verdict.rule}): ${why}\n` };
+  const hookSpecificOutput = { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: `${verdict.rule}: ${why}` };
+  return { exitCode: 0, stderr: '', stdout: JSON.stringify({ hookSpecificOutput }) };
 }
 
 /** The current git branch where the hook runs, or '' outside a repo (then branch rules don't apply). */
@@ -246,9 +384,29 @@ function currentBranch(): string {
   }
 }
 
+/** What the project in `root` has installed. Whatever can't be read counts as not installed, so the guard asks. */
+function installedIn(root: string): Project {
+  const orNothing = (read: () => string[]) => {
+    try {
+      return read();
+    } catch {
+      return [];
+    }
+  };
+  return {
+    dependencies: orNothing(() => {
+      const { dependencies, devDependencies } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+      return Object.keys({ ...dependencies, ...devDependencies });
+    }),
+    commands: orNothing(() => readdirSync(join(root, 'node_modules/.bin'))),
+  };
+}
+
 /** Run by Claude Code: only the input and output; every decision is in hookAnswer. */
 function runAsHook(): void {
-  const answer = hookAnswer(readFileSync(0, 'utf8'), currentBranch());
+  const root = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
+  const answer = hookAnswer(readFileSync(0, 'utf8'), currentBranch(), { project: installedIn(root), root });
+  process.stdout.write(answer.stdout ?? '');
   process.stderr.write(answer.stderr);
   process.exitCode = answer.exitCode;
 }
