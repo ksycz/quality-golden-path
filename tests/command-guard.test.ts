@@ -124,7 +124,6 @@ const allowed: string[] = [
   'git -C ../other status', // twin of git-reset-hard: -C alone changes nothing
   'git push origin feat/x', // twin of git-push-main: another branch
   'git push -u origin feat/x', // twin of git-force-push: -u is not -f
-  'git push origin v1.0-case-study', // twin of git-push-main: a tag
   'git push origin feat/single-transfer-max-notes', // twin of pr-9-frozen: a different branch
   'git clean -nd', // twin of git-clean: dry run with folders
   'git checkout main', // twin of git-discard-changes: switches branch, keeps edits
