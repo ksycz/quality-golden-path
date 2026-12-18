@@ -1,7 +1,7 @@
 // The same numbers as the page, as JSON for other dashboard tools such as Grafana.
 // Everything is computed here, from src/dashboard-metrics.ts, so a tool that reads this file only plots it
 // and can't disagree with the page.
-import { quadrant, WINDOW_WEEKS } from '../src/dashboard-metrics.ts';
+import { quadrant, WINDOW_WEEKS, type Direction } from '../src/dashboard-metrics.ts';
 import { BOX, DIRECTION, headlines, type DashboardData, type Diagnostics } from './render.ts';
 
 export interface MetricsExport {
@@ -11,7 +11,7 @@ export interface MetricsExport {
   headlines: {
     tag: string; name: string; what: string;
     value: number | null; previous: number | null; shown: string; counts: string;
-    direction: 'better' | 'worse' | 'steady'; change: string;
+    direction: Direction; change: string;
   }[];
   /** One row per 4-week window, named by its last week. `time` is milliseconds since 1970, for time-series tools. */
   windows: ({
