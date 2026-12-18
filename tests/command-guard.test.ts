@@ -44,6 +44,8 @@ const blocked: Array<[string, string]> = [
   ['git reset --keep HEAD~1', 'git-reset-hard'],
   ['git -c core.pager=cat reset --hard', 'git-reset-hard'],
   ['FOO=1 git reset --hard', 'git-reset-hard'],
+  // Accepted over-blocking: the guard doesn't understand quotes, so `;` inside a commit message starts a new command.
+  ['git commit -m "docs: stash first; git reset --hard after"', 'git-reset-hard'],
   ['git push origin +main', 'git-force-push'],
   ['git push origin +feat/x', 'git-force-push'],
   ['git push -uf origin feat/x', 'git-force-push'],
@@ -121,6 +123,7 @@ const allowed: string[] = [
   'git reset --soft HEAD~1', // twin of git-reset-hard: keeps every change
   'git reset HEAD src/euros.ts', // twin of git-reset-hard: unstages only
   'git log --grep "reset --hard"', // twin of git-reset-hard: the words are only a search
+  'git commit -m "docs: never run git reset --hard"', // twin of git-reset-hard: a message that only mentions it
   'git -C ../other status', // twin of git-reset-hard: -C alone changes nothing
   'git push origin feat/x', // twin of git-push-main: another branch
   'git push -u origin feat/x', // twin of git-force-push: -u is not -f

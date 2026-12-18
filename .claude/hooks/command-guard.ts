@@ -12,8 +12,11 @@
 // A block in any part of a command wins over an ask in another.
 //
 // Every part of a compound command is checked (`cd src && git reset --hard`), because the
-// dangerous part can be anywhere. The guard reads text, so it can block a little too much:
-// a commit message that mentions `git reset --hard` is blocked too. That is accepted, since
+// dangerous part can be anywhere. The guard reads text and doesn't understand quotes, so it can
+// block a little too much: a commit message is cut at `;`, `&&`, `||`, `|` and new lines like any
+// other command, and a piece that then starts with a blocked command is blocked too
+// (`git commit -m "stash first; git reset --hard after"`). A message that only mentions
+// `git reset --hard` is allowed. The extra block is accepted, since
 // blocking one harmless command is cheaper than letting one destructive command through.
 // It stops honest mistakes; CI gates and pull request review stay the real safety net.
 //
