@@ -1,6 +1,7 @@
 // The four headline metrics and the "good or lucky" view, computed from weekly numbers.
 // Definitions match the deck: escaped defects are per 100 releases, trends compare the last
 // 4 weeks with the 4 before, and a small change counts as steady, not as better or worse.
+// A missing value is never steady: with nothing to compare, the direction is unknown.
 
 /** One week of numbers for one service or the whole department. */
 export interface Week {
@@ -18,7 +19,7 @@ export interface Week {
   risksCovered: number;
 }
 
-export type Direction = 'better' | 'worse' | 'steady';
+export type Direction = 'better' | 'worse' | 'steady' | 'unknown';
 
 export interface Trend {
   /** The last 4 weeks. Null when there were no releases to divide by. */
@@ -38,6 +39,7 @@ export function percent(part: number, whole: number): number | null {
 /**
  * Is the change from previous to current better, worse or steady?
  * goodWhen says which way is good; a change of at most `steadyWithin` either way is steady.
+ * When either value is missing there is no change to judge, so the answer is unknown.
  */
 export function compare(
   current: number | null,
@@ -45,7 +47,7 @@ export function compare(
   goodWhen: 'up' | 'down',
   steadyWithin: number,
 ): Direction {
-  if (current === null || previous === null) return 'steady';
+  if (current === null || previous === null) return 'unknown';
   const change = current - previous;
   if (Math.abs(change) <= steadyWithin) return 'steady';
   const wentUp = change > 0;

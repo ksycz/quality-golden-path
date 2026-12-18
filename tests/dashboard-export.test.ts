@@ -19,6 +19,14 @@ describe('the metrics export', () => {
     expect(metrics.headlines[0]!.counts).toBe('15 of 199 releases');
   });
 
+  it('says "unknown", not "steady", when there is no earlier value to compare with', () => {
+    const weeks = data.weeks.map((w, i) => (i >= data.weeks.length - 8 && i < data.weeks.length - 4
+      ? { ...w, releases: 0, failedReleases: 0, tier1Escaped: 0 } : w));
+    const rate = exportMetrics({ ...data, weeks }).headlines[0]!;
+    expect([rate.value, rate.previous, rate.direction]).toEqual([7.537688442211055, null, 'unknown']);
+    expect(rate.change).toBe('○ not enough data · was n/a in the 4 weeks before');
+  });
+
   it('ends its 4-week windows on the headline numbers, so a chart of them ends where the page does', () => {
     const last = metrics.windows.at(-1)!;
     expect(last.week).toBe('2026-11-23');

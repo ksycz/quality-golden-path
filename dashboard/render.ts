@@ -31,7 +31,8 @@ const escape = (text: string) =>
 const day = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
-const fixed = (value: number | null, digits: number) => (value === null ? 'n/a' : value.toFixed(digits));
+/** A value with its unit, or a bare "n/a": a missing value has no unit. */
+const withUnit = (value: number | null, digits: number, unit: string) => (value === null ? 'n/a' : `${value.toFixed(digits)}${unit}`);
 
 export interface Headline {
   tag: string;
@@ -57,22 +58,22 @@ export function headlines(weeks: Week[]): Headline[] {
   return [
     {
       tag: 'Stability', name: 'Change failure rate', what: 'Releases that caused a rollback, hotfix or incident',
-      unit: (v) => `${fixed(v, 1)}%`, trend: changeFailureRate(weeks), rolling: roll(changeFailureRate),
+      unit: (v) => withUnit(v, 1, '%'), trend: changeFailureRate(weeks), rolling: roll(changeFailureRate),
       counts: `${sum(last, (w) => w.failedReleases)} of ${releases} releases`,
     },
     {
       tag: 'Stability', name: 'Tier 1 escaped defects', what: 'Money, identity and access bugs found in production',
-      unit: (v) => `${fixed(v, 1)} per 100 releases`, trend: escapedPer100Releases(weeks), rolling: roll(escapedPer100Releases),
+      unit: (v) => withUnit(v, 1, ' per 100 releases'), trend: escapedPer100Releases(weeks), rolling: roll(escapedPer100Releases),
       counts: `${sum(last, (w) => w.tier1Escaped)} defects in ${releases} releases`,
     },
     {
       tag: 'Speed', name: 'Feedback time', what: 'Median time from PR ready for review to evidence ready',
-      unit: (v) => `${fixed(v, 1)} min`, trend: feedbackTime(weeks), rolling: roll(feedbackTime),
+      unit: (v) => withUnit(v, 1, ' min'), trend: feedbackTime(weeks), rolling: roll(feedbackTime),
       counts: 'average of the weekly medians',
     },
     {
       tag: 'Strength', name: 'Tier 1 Risk Coverage', what: 'Listed Tier 1 risks with a test that kills its mutants',
-      unit: (v) => `${fixed(v, 0)}%`, trend: riskCoverage(weeks), rolling: roll(riskCoverage),
+      unit: (v) => withUnit(v, 0, '%'), trend: riskCoverage(weeks), rolling: roll(riskCoverage),
       counts: lastWeek ? `${lastWeek.risksCovered} of ${lastWeek.risksListed} risks` : '',
     },
   ];
@@ -82,6 +83,7 @@ export const DIRECTION = {
   better: { icon: '▲', label: 'better', css: 'good' },
   worse: { icon: '▼', label: 'worse', css: 'bad' },
   steady: { icon: '●', label: 'steady', css: 'steady' },
+  unknown: { icon: '○', label: 'not enough data', css: 'steady' },
 } as const;
 
 /**
@@ -247,8 +249,8 @@ ${data.whatIsntWorking.map((p) => `<p>${escape(p)}</p>`).join('')}</section>
   `<div class="box-card"><b>${BOX[q].label.toUpperCase()}</b><p>${BOX[q].next}</p></div>`).join('')}</div></div>
 
 <h2>Diagnostics</h2>
-<p class="sub">Not for leadership. They explain a headline number when it moves.</p>
-<div class="scroll"><table><thead><tr><th scope="col">Diagnostic</th><th scope="col">4 weeks before</th><th scope="col">Last week</th></tr></thead>
+<p class="sub">Not for leadership. They explain a headline number when it moves. Each column is one week, not a 4-week window.</p>
+<div class="scroll"><table><thead><tr><th scope="col">Diagnostic</th><th scope="col">Week of ${day(data.weeks.at(-5)!.week)}</th><th scope="col">Week of ${day(data.weeks.at(-1)!.week)}</th></tr></thead>
 <tbody>${diagnostics(data)}</tbody></table></div>
 
 <details><summary>Every 4-week window, as a table</summary><div class="scroll">${weeklyTable(data, hs)}</div></details>
