@@ -30,8 +30,8 @@ describe('compare: better, worse or steady', () => {
     ${12}   | ${10}    | ${'down'} | ${'worse'}
     ${11}   | ${10}    | ${'up'}   | ${'steady'}
     ${9}    | ${10}    | ${'down'} | ${'steady'}
-    ${null} | ${10}    | ${'up'}   | ${'steady'}
-    ${10}   | ${null}  | ${'up'}   | ${'steady'}
+    ${null} | ${10}    | ${'up'}   | ${'unknown'}
+    ${10}   | ${null}  | ${'up'}   | ${'unknown'}
   `('$previous → $current, good when $goodWhen: $direction', ({ current, previous, goodWhen, direction }) => {
     expect(compare(current, previous, goodWhen, 1)).toBe(direction);
   });
@@ -56,7 +56,7 @@ describe('change failure rate: failed releases out of all releases, last 4 weeks
   });
 
   it('with no releases there is no rate', () => {
-    expect(changeFailureRate(eightWeeks({ releases: 0 }, { releases: 0 }))).toEqual({ current: null, previous: null, direction: 'steady' });
+    expect(changeFailureRate(eightWeeks({ releases: 0 }, { releases: 0 }))).toEqual({ current: null, previous: null, direction: 'unknown' });
   });
 });
 
@@ -79,7 +79,7 @@ describe('feedback time: average of the weekly medians', () => {
   });
 
   it('with fewer than 8 weeks the earlier window is shorter, and with none there is no value', () => {
-    expect(feedbackTime([week({ feedbackMinutes: 7 })])).toEqual({ current: 7, previous: null, direction: 'steady' });
+    expect(feedbackTime([week({ feedbackMinutes: 7 })])).toEqual({ current: 7, previous: null, direction: 'unknown' });
   });
 });
 
@@ -92,7 +92,7 @@ describe('Tier 1 Risk Coverage: at the end of each window', () => {
   });
 
   it('with no weeks there is nothing to show', () => {
-    expect(riskCoverage([])).toEqual({ current: null, previous: null, direction: 'steady' });
+    expect(riskCoverage([])).toEqual({ current: null, previous: null, direction: 'unknown' });
   });
 });
 

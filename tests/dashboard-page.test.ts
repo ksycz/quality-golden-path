@@ -5,7 +5,14 @@ import { renderDashboard, type DashboardData } from '../dashboard/render';
 
 const data = JSON.parse(readFileSync(new URL('../dashboard/data.json', import.meta.url), 'utf8')) as DashboardData;
 const page = renderDashboard(data);
-const text = page.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+const text = words(page);
+/** The same data, but with no releases in the 4 weeks before the last 4, so two rates have nothing to compare with. */
+const noEarlierReleases: DashboardData = {
+  ...data,
+  weeks: data.weeks.map((w, i) => (i >= data.weeks.length - 8 && i < data.weeks.length - 4
+    ? { ...w, releases: 0, failedReleases: 0, tier1Escaped: 0 } : w)),
+};
 
 describe('the dashboard page', () => {
   it('shows the four headline metrics, each with its number now', () => {
@@ -22,6 +29,17 @@ describe('the dashboard page', () => {
   it('says plainly which one got worse, in words and not only in colour', () => {
     expect(text).toContain('worse · was 8.5 min in the 4 weeks before');
     expect(text.match(/▲ better/g)).toHaveLength(3);
+  });
+
+  it('says "not enough data", never "steady", when there is no earlier value to compare with', () => {
+    const tiles = words(renderDashboard(noEarlierReleases));
+    expect(tiles).toContain('7.5% 15 of 199 releases ○ not enough data · was n/a in the 4 weeks before');
+    expect(tiles).not.toContain('steady · was n/a');
+  });
+
+  it('names the two single weeks the diagnostics table compares', () => {
+    expect(text).toContain('Diagnostic Week of 26 Oct Week of 23 Nov');
+    expect(text).not.toContain('Diagnostic 4 weeks before');
   });
 
   it('always has a filled "What isn’t working" box', () => {
